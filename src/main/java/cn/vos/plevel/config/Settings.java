@@ -33,16 +33,12 @@ public final class Settings {
     public final XpCurve curve;
 
     // 属性
-    public final boolean attrEnabled;
-    public final boolean healOnLevelUp;
+    public final boolean attrEnabled;    public final boolean healOnLevelUp;
     public final double hpPerLevel;
     public final double atkPerLevel;
     public final Map<Integer, double[]> overrides;
     public final double clampHp;
     public final double clampAtk;
-
-    // 解锁
-    public final List<UnlockRule> unlocks;
 
     // 击杀经验
     public final boolean killXpEnabled;
@@ -92,7 +88,6 @@ public final class Settings {
         this.overrides = Collections.unmodifiableMap(b.overrides);
         this.clampHp = b.clampHp;
         this.clampAtk = b.clampAtk;
-        this.unlocks = List.copyOf(b.unlocks);
         this.killXpEnabled = b.killXpEnabled;
         this.defaultKillXp = b.defaultKillXp;
         this.mobXp = Collections.unmodifiableMap(b.mobXp);
@@ -187,8 +182,6 @@ public final class Settings {
                 });
             }
         }
-
-        b.unlocks.addAll(loadUnlocks(c, log));
 
         b.killXpEnabled = c.getBoolean("kill-xp.enabled", true);
         b.defaultKillXp = Math.max(0L, c.getLong("kill-xp.default-xp", 0L));
@@ -304,32 +297,6 @@ public final class Settings {
         return new XpCurve(mode, fallback, table, segments);
     }
 
-    private static List<UnlockRule> loadUnlocks(FileConfiguration c, Logger log) {
-        List<UnlockRule> out = new ArrayList<>();
-        ConfigurationSection sec = c.getConfigurationSection("unlocks");
-        if (sec == null) {
-            return out;
-        }
-        for (String key : sec.getKeys(false)) {
-            Integer lv = parseInt(key, log, "unlocks 键");
-            if (lv == null) {
-                continue;
-            }
-            ConfigurationSection s = sec.getConfigurationSection(key);
-            if (s == null) {
-                continue;
-            }
-            out.add(new UnlockRule(
-                    lv,
-                    s.getBoolean("once", true),
-                    s.getString("message", ""),
-                    List.copyOf(s.getStringList("commands"))
-            ));
-        }
-        out.sort((a, b) -> Integer.compare(a.level(), b.level()));
-        return out;
-    }
-
     private static void loadMobTable(FileConfiguration c, Logger log, Builder b) {
         ConfigurationSection sec = c.getConfigurationSection("kill-xp.mobs");
         if (sec == null) {
@@ -378,7 +345,6 @@ public final class Settings {
         final Map<Integer, double[]> overrides = new LinkedHashMap<>();
         double clampHp = 1000.0;
         double clampAtk = 2000.0;
-        final List<UnlockRule> unlocks = new ArrayList<>();
         boolean killXpEnabled = true;
         long defaultKillXp = 0L;
         final Map<EntityType, Long> mobXp = new EnumMap<>(EntityType.class);

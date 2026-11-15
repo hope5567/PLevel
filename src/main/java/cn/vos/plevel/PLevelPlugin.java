@@ -5,6 +5,7 @@ import cn.vos.plevel.attr.AttributeManager;
 import cn.vos.plevel.auth.AuthGate;
 import cn.vos.plevel.command.PLevelCommand;
 import cn.vos.plevel.config.Settings;
+import cn.vos.plevel.config.Texts;
 import cn.vos.plevel.data.DataStore;
 import cn.vos.plevel.data.SqliteStorage;
 import cn.vos.plevel.data.Storage;
@@ -52,7 +53,7 @@ public final class PLevelPlugin extends JavaPlugin {
         saveDefaultConfig();
 
         settings = Settings.load(getConfig(), getLogger());
-        msg = new Msg(settings.message("prefix"));
+        msg = new Msg(loadTexts());
         attributes = new AttributeManager(this);
 
         storage = createStorage();
@@ -125,6 +126,14 @@ public final class PLevelPlugin extends JavaPlugin {
         getLogger().info("PLevel 已关闭");
     }
 
+    private Texts loadTexts() {
+        File file = new File(getDataFolder(), "messages.yml");
+        if (!file.exists()) {
+            saveResource("messages.yml", false);
+        }
+        return Texts.load(file, getLogger());
+    }
+
     private Storage createStorage() {
         File folder = getDataFolder();
         if (!folder.exists() && !folder.mkdirs()) {
@@ -164,7 +173,7 @@ public final class PLevelPlugin extends JavaPlugin {
             return;
         }
         try {
-            expansion = new PLevelExpansion(levels);
+            expansion = new PLevelExpansion(levels, getDescription().getVersion());
             if (expansion.register()) {
                 getLogger().info("已注册 PAPI 变量 %plevel_*%");
             } else {
@@ -186,7 +195,7 @@ public final class PLevelPlugin extends JavaPlugin {
             this.settings = fresh;
             levels.settings(fresh);
             resolver.settings(fresh);
-            msg.setPrefix(fresh.message("prefix"));
+            msg.texts(loadTexts());
             levels.reapplyAllOnline();
             getLogger().info("配置已重载");
             return true;

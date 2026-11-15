@@ -17,9 +17,11 @@ import java.util.Locale;
 public final class PLevelExpansion extends PlaceholderExpansion {
 
     private final LevelManager levels;
+    private final String version;
 
-    public PLevelExpansion(LevelManager levels) {
+    public PLevelExpansion(LevelManager levels, String version) {
         this.levels = levels;
+        this.version = version;
     }
 
     @Override
@@ -34,7 +36,7 @@ public final class PLevelExpansion extends PlaceholderExpansion {
 
     @Override
     public @NotNull String getVersion() {
-        return "1.0.0";
+        return version;
     }
 
     @Override

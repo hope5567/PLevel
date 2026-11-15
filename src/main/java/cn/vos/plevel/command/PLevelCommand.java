@@ -1,11 +1,14 @@
 package cn.vos.plevel.command;
 
 import cn.vos.plevel.PLevelPlugin;
+import cn.vos.plevel.config.Settings;
 import cn.vos.plevel.data.PlayerData;
 import cn.vos.plevel.data.Storage;
 import cn.vos.plevel.level.LevelManager;
 import cn.vos.plevel.util.Msg;
 import org.bukkit.Bukkit;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -17,17 +20,20 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * /plevel 命令。
  *
  * addxp 是给外部系统用的接口：签到、任务、活动奖励都可以直接
  * dispatchCommand("plevel addxp <玩家> <数量>")，不需要写代码集成。
+ *
+ * 所有面向玩家的文字都来自 messages.yml，这里只出现键名。
  */
 public final class PLevelCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "info", "addxp", "setlevel", "setxp", "reset", "top", "reload", "help");
+            "info", "stats", "addxp", "setlevel", "setxp", "reset", "top", "reload", "help");
 
     private final PLevelPlugin plugin;
     private final LevelManager levels;
@@ -43,7 +49,7 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
         if (args.length == 0) {
-            help(sender, label);
+            help(sender);
             return true;
         }
 
@@ -51,46 +57,55 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
         try {
             switch (sub) {
                 case "info" -> info(sender, args);
+                case "stats" -> stats(sender, args);
                 case "addxp" -> addXp(sender, args);
                 case "setlevel" -> setLevel(sender, args);
                 case "setxp" -> setXp(sender, args);
                 case "reset" -> reset(sender, args);
                 case "top" -> top(sender, args);
                 case "reload" -> reload(sender);
-                case "help" -> help(sender, label);
-                default -> help(sender, label);
+                case "help" -> help(sender);
+                default -> help(sender);
             }
         } catch (NumberFormatException e) {
-            msg.send(sender, levels.settings().message("bad-number"), "input", e.getMessage());
+            msg.sendKey(sender, "bad-number", "input", e.getMessage());
         }
         return true;
     }
 
-    private void info(CommandSender sender, String[] args) {
-        Player target;
+    /**
+     * 解析目标玩家。args[1] 为空时取发送者自己；填了则需要管理员权限。
+     * 返回 null 表示已经向发送者发过错误提示。
+     */
+    private Player resolveTarget(CommandSender sender, String[] args, String usageKey) {
         if (args.length >= 2) {
             if (!sender.hasPermission("plevel.admin")) {
-                msg.send(sender, levels.settings().message("no-permission"));
-                return;
+                msg.sendKey(sender, "no-permission");
+                return null;
             }
-            target = Bukkit.getPlayerExact(args[1]);
+            Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) {
-                msg.send(sender, levels.settings().message("unknown-player"), "player", args[1]);
-                return;
+                msg.sendKey(sender, "unknown-player", "player", args[1]);
             }
-        } else {
-            if (!(sender instanceof Player player)) {
-                msg.send(sender, levels.settings().message("player-only"));
-                return;
-            }
-            target = player;
+            return target;
         }
+        if (!(sender instanceof Player player)) {
+            msg.sendKey(sender, usageKey);
+            return null;
+        }
+        return player;
+    }
 
+    private void info(CommandSender sender, String[] args) {
+        Player target = resolveTarget(sender, args, "usage-info");
+        if (target == null) {
+            return;
+        }
         PlayerData data = levels.dataOf(target);
         long needed = levels.xpNeeded(data);
         double pct = needed <= 0 ? 100.0 : Math.min(100.0, data.xp() * 100.0 / needed);
 
-        msg.send(sender, levels.settings().message("info"),
+        msg.sendKey(sender, "info",
                 "player", target.getName(),
                 "level", data.level(),
                 "max_level", levels.settings().maxLevel,
@@ -100,106 +115,130 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
                 "total_xp", data.totalXp());
     }
 
+    /**
+     * 查看等级带来的属性。同时给出「加成」和「当前总值」，
+     * 后者取自 AttributeInstance.getValue()，包含装备与其他插件的贡献。
+     */
+    private void stats(CommandSender sender, String[] args) {
+        Player target = resolveTarget(sender, args, "usage-stats");
+        if (target == null) {
+            return;
+        }
+        Settings settings = levels.settings();
+        PlayerData data = levels.dataOf(target);
+
+        double healthBonus = settings.healthBonus(data.level());
+        double attackBonus = settings.attackBonus(data.level());
+
+        AttributeInstance hp = target.getAttribute(Attribute.MAX_HEALTH);
+        AttributeInstance atk = target.getAttribute(Attribute.ATTACK_DAMAGE);
+
+        msg.sendList(sender, "stats",
+                "player", target.getName(),
+                "level", data.level(),
+                "max_level", settings.maxLevel,
+                "health", trim(healthBonus),
+                "attack", trim(attackBonus),
+                "health_total", hp == null ? "?" : trim(hp.getValue()),
+                "attack_total", atk == null ? "?" : trim(atk.getValue()));
+    }
+
     private void addXp(CommandSender sender, String[] args) {
         if (!sender.hasPermission("plevel.admin")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         if (args.length < 3) {
-            msg.send(sender, levels.settings().message("usage-addxp"));
+            msg.sendKey(sender, "usage-addxp");
             return;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
-            msg.send(sender, levels.settings().message("unknown-player"), "player", args[1]);
+            msg.sendKey(sender, "unknown-player", "player", args[1]);
             return;
         }
-        long amount = parseLong(args[2]);
+        long amount = Long.parseLong(args[2].trim());
         levels.addXp(target, amount, "command");
-        msg.send(sender, levels.settings().message("xp-added"),
-                "player", target.getName(), "amount", amount);
+        msg.sendKey(sender, "xp-added", "player", target.getName(), "amount", amount);
     }
 
     private void setLevel(CommandSender sender, String[] args) {
         if (!sender.hasPermission("plevel.admin")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         if (args.length < 3) {
-            msg.send(sender, levels.settings().message("usage-setlevel"));
+            msg.sendKey(sender, "usage-setlevel");
             return;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
-            msg.send(sender, levels.settings().message("unknown-player"), "player", args[1]);
+            msg.sendKey(sender, "unknown-player", "player", args[1]);
             return;
         }
-        int level = Integer.parseInt(args[2]);
+        int level = Integer.parseInt(args[2].trim());
         levels.setLevel(target, level);
-        msg.send(sender, levels.settings().message("level-set"),
-                "player", target.getName(), "level", Math.max(levels.settings().startLevel,
-                        Math.min(levels.settings().maxLevel, level)));
+        msg.sendKey(sender, "level-set", "player", target.getName(), "level", levels.levelOf(target));
     }
 
     private void setXp(CommandSender sender, String[] args) {
         if (!sender.hasPermission("plevel.admin")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         if (args.length < 3) {
-            msg.send(sender, levels.settings().message("usage-setxp"));
+            msg.sendKey(sender, "usage-setxp");
             return;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
-            msg.send(sender, levels.settings().message("unknown-player"), "player", args[1]);
+            msg.sendKey(sender, "unknown-player", "player", args[1]);
             return;
         }
-        levels.setXp(target, parseLong(args[2]));
-        msg.send(sender, levels.settings().message("level-set"),
-                "player", target.getName(), "level", levels.levelOf(target));
+        levels.setXp(target, Long.parseLong(args[2].trim()));
+        msg.sendKey(sender, "level-set", "player", target.getName(), "level", levels.levelOf(target));
     }
 
     private void reset(CommandSender sender, String[] args) {
         if (!sender.hasPermission("plevel.admin")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         if (args.length < 2) {
-            msg.send(sender, levels.settings().message("unknown-player"), "player", "?");
+            msg.sendKey(sender, "usage-reset");
             return;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
-            msg.send(sender, levels.settings().message("unknown-player"), "player", args[1]);
+            msg.sendKey(sender, "unknown-player", "player", args[1]);
             return;
         }
         levels.reset(target);
-        msg.send(sender, levels.settings().message("reset-done"), "player", target.getName());
+        msg.sendKey(sender, "reset-done", "player", target.getName());
     }
 
     private void top(CommandSender sender, String[] args) {
         if (!sender.hasPermission("plevel.use")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         int limit = 10;
         if (args.length >= 2) {
             try {
-                limit = Math.max(1, Math.min(50, Integer.parseInt(args[1])));
+                limit = Math.max(1, Math.min(50, Integer.parseInt(args[1].trim())));
             } catch (NumberFormatException ignored) {
                 // 用默认值
             }
         }
         List<Storage.TopEntry> entries = levels.store().top(limit);
         if (entries.isEmpty()) {
-            msg.send(sender, levels.settings().message("top-empty"));
+            msg.sendKey(sender, "top-empty");
             return;
         }
-        msg.send(sender, levels.settings().message("top-header"), "limit", limit);
+        msg.sendKey(sender, "top-header", "limit", limit);
         int rank = 1;
         for (Storage.TopEntry e : entries) {
-            msg.send(sender, levels.settings().message("top-line"),
+            msg.sendKey(sender, "top-line",
                     "rank", rank++,
                     "player", e.name(),
                     "level", e.level(),
@@ -209,34 +248,27 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
 
     private void reload(CommandSender sender) {
         if (!sender.hasPermission("plevel.admin")) {
-            msg.send(sender, levels.settings().message("no-permission"));
+            msg.sendKey(sender, "no-permission");
             return;
         }
         if (plugin.reloadEverything()) {
-            msg.send(sender, levels.settings().message("reloaded"));
+            msg.sendKey(sender, "reloaded");
         }
     }
 
-    private void help(CommandSender sender, String label) {
-        boolean admin = sender.hasPermission("plevel.admin");
-        msg.send(sender, "<gray>—— <gradient:#7ee8fa:#eec0c6>等级系统</gradient> <gray>——");
-        msg.send(sender, "<yellow>/" + label + " info <gray>[玩家] <dark_gray>- <gray>查看等级与经验");
-        msg.send(sender, "<yellow>/" + label + " top <gray>[数量] <dark_gray>- <gray>等级排行榜");
-        if (admin) {
-            msg.send(sender, "<yellow>/" + label + " addxp <gray><玩家> <数量> <dark_gray>- <gray>增加经验");
-            msg.send(sender, "<yellow>/" + label + " setlevel <gray><玩家> <等级> <dark_gray>- <gray>设置等级");
-            msg.send(sender, "<yellow>/" + label + " setxp <gray><玩家> <数量> <dark_gray>- <gray>设置当前等级经验");
-            msg.send(sender, "<yellow>/" + label + " reset <gray><玩家> <dark_gray>- <gray>重置等级数据");
-            msg.send(sender, "<yellow>/" + label + " reload <dark_gray>- <gray>重载配置");
+    private void help(CommandSender sender) {
+        msg.sendKey(sender, "help-header");
+        msg.sendList(sender, "help");
+        if (sender.hasPermission("plevel.admin")) {
+            msg.sendList(sender, "help-admin");
         }
     }
 
-    private static long parseLong(String raw) {
-        try {
-            return Long.parseLong(raw.trim());
-        } catch (NumberFormatException e) {
-            throw new NumberFormatException(raw);
+    private static String trim(double value) {
+        if (Math.abs(value - Math.rint(value)) < 0.0001) {
+            return String.valueOf((long) Math.rint(value));
         }
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     @Override
@@ -246,9 +278,8 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
             return filter(SUBCOMMANDS, args[0]);
         }
         if (args.length == 2) {
-            if ("addxp".equalsIgnoreCase(args[0]) || "setlevel".equalsIgnoreCase(args[0])
-                    || "setxp".equalsIgnoreCase(args[0]) || "reset".equalsIgnoreCase(args[0])
-                    || "info".equalsIgnoreCase(args[0])) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (Set.of("addxp", "setlevel", "setxp", "reset", "info", "stats").contains(sub)) {
                 List<String> names = new ArrayList<>();
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     names.add(p.getName());

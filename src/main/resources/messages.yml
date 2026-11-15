@@ -1,0 +1,82 @@
+# ============================================================
+#  PLevel 文本配置
+#  所有面向玩家的文字都在这个文件里，改完执行 /plevel reload 生效
+#
+#  语法是 MiniMessage：
+#    <green>文字</green>            颜色
+#    <gradient:#aabbcc:#ddeeff>文字</gradient>   渐变
+#    <bold>加粗</bold>  <italic>斜体</italic>
+#
+#  可用占位符：
+#    %name%        系统名称（见下方 name）
+#    %level%       当前等级
+#    %max_level%   等级上限
+#    %xp%          当前等级内经验
+#    %xp_needed%   升级所需经验
+#    %progress%    进度百分比
+#    %total_xp%    累计总经验
+#    %player%      玩家名
+#    %amount%      经验数量
+#    %health%      生命加成
+#    %attack%      攻击加成
+#    %health_total%  当前生命上限
+#    %attack_total%  当前攻击力
+#    %rank%        排行名次
+#    %limit%       榜单长度
+# ============================================================
+
+# 系统名称。改这一行，下面所有用到 %name% 的地方都会跟着变
+name: "冒险家等级"
+
+# 前缀。绿色方括号包住名称
+prefix: "<green>[%name%]</green> "
+
+# ---------- 命令反馈 ----------
+info: "<prefix><white>等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max_level%</gray> <dark_gray>|</dark_gray> 经验 <aqua>%xp%</aqua><dark_gray>/</dark_gray><gray>%xp_needed%</gray> <dark_gray>|</dark_gray> %progress%%"
+level-up: "<prefix><gold>升级！</gold> <yellow>Lv.%level%</yellow> <dark_gray>(</dark_gray><red>+%health% 生命</red> <dark_gray>/</dark_gray> <red>+%attack% 攻击</red><dark_gray>)</dark_gray>"
+xp-added: "<prefix><green>已为 <yellow>%player%</yellow> 增加 <aqua>%amount%</aqua> 经验"
+level-set: "<prefix><green>已将 <yellow>%player%</yellow> 的等级设为 <aqua>%level%</aqua>"
+reset-done: "<prefix><green>已重置 <yellow>%player%</yellow> 的等级数据"
+reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
+
+# ---------- 错误提示 ----------
+no-permission: "<prefix><red>你没有权限执行该命令"
+unknown-player: "<prefix><red>找不到玩家 <yellow>%player%</yellow>"
+bad-number: "<prefix><red>数值不合法：<yellow>%input%</yellow>"
+player-only: "<prefix><red>该命令只能由玩家执行"
+max-level: "<prefix><gray>已经满级了"
+
+# ---------- 用法提示 ----------
+usage-info: "<prefix><gray>用法：/plevel info [玩家]"
+usage-stats: "<prefix><gray>用法：/plevel stats [玩家]"
+usage-addxp: "<prefix><gray>用法：/plevel addxp <玩家> <数量>"
+usage-setlevel: "<prefix><gray>用法：/plevel setlevel <玩家> <等级>"
+usage-setxp: "<prefix><gray>用法：/plevel setxp <玩家> <数量>"
+usage-reset: "<prefix><gray>用法：/plevel reset <玩家>"
+
+# ---------- 属性查看 /plevel stats ----------
+# 是一个列表，每一行都会单独发出去，可以自由增删
+stats:
+  - "<prefix><white>%name% <yellow>Lv.%level%</yellow> <dark_gray>/</dark_gray><gray>%max_level%</gray>"
+  - "<gray>  生命加成 <red>+%health%</red>"
+  - "<gray>  攻击加成 <red>+%attack%</red>"
+  - "<gray>  当前生命上限 <white>%health_total%</white>"
+  - "<gray>  当前攻击力 <white>%attack_total%</white>"
+
+# ---------- 排行榜 ----------
+top-header: "<prefix><gold>等级排行榜 <gray>前 %limit% 名"
+top-line: "<dark_gray>%rank%. <reset>%player% <dark_gray>-</dark_gray> <yellow>Lv.%level%</yellow> <gray>(%total_xp% 总经验)</gray>"
+top-empty: "<prefix><gray>还没有任何等级数据"
+
+# ---------- 帮助 ----------
+help-header: "<gray>—— <green>%name%</green> <gray>——"
+help:
+  - "<yellow>/plevel info <gray>[玩家] <dark_gray>- <gray>查看等级与经验"
+  - "<yellow>/plevel stats <gray>[玩家] <dark_gray>- <gray>查看等级带来的属性加成"
+  - "<yellow>/plevel top <gray>[数量] <dark_gray>- <gray>等级排行榜"
+help-admin:
+  - "<yellow>/plevel addxp <gray><玩家> <数量> <dark_gray>- <gray>增加经验"
+  - "<yellow>/plevel setlevel <gray><玩家> <等级> <dark_gray>- <gray>设置等级"
+  - "<yellow>/plevel setxp <gray><玩家> <数量> <dark_gray>- <gray>设置当前等级经验"
+  - "<yellow>/plevel reset <gray><玩家> <dark_gray>- <gray>重置等级数据"
+  - "<yellow>/plevel reload <dark_gray>- <gray>重载配置"

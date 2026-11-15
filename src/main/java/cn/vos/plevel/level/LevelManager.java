@@ -4,7 +4,6 @@ import cn.vos.plevel.api.event.PLevelLevelUpEvent;
 import cn.vos.plevel.api.event.PLevelXpGainEvent;
 import cn.vos.plevel.attr.AttributeManager;
 import cn.vos.plevel.config.Settings;
-import cn.vos.plevel.config.UnlockRule;
 import cn.vos.plevel.data.DataStore;
 import cn.vos.plevel.data.PlayerData;
 import cn.vos.plevel.util.Msg;
@@ -47,7 +46,32 @@ public final class LevelManager {
     }
 
     public PlayerData dataOf(Player player) {
-        return store.get(player.getUniqueId(), player.getName());
+        PlayerData data = store.get(player.getUniqueId(), player.getName());
+        normalize(data, settings);
+        return data;
+    }
+
+    /**
+     * 配置里调低 max-level 后，存档里可能存在超过上限的等级。
+     * 这里统一压回上限并把经验清零，避免出现「Lv.50/20」这种显示，
+     * 也避免属性按旧等级一直算下去。只在越界时才改动并标脏。
+     */
+    private void normalize(PlayerData data, Settings s) {
+        boolean changed = false;
+        if (data.level() > s.maxLevel) {
+            data.level(s.maxLevel);
+            data.xp(0L);
+            changed = true;
+        }
+        if (data.level() < s.startLevel) {
+            data.level(s.startLevel);
+            data.xp(0L);
+            changed = true;
+        }
+        if (changed) {
+            data.markDirty();
+            plugin.getLogger().info("已将 " + data.name() + " 的等级修正到上限内：Lv." + data.level());
+        }
     }
 
     public int levelOf(Player player) {
@@ -118,48 +142,14 @@ public final class LevelManager {
         if (data.level() != before) {
             attributes.apply(player, data.level(), s, healDelta);
             announceLevelUp(player, data.level(), s);
-            runUnlocks(player, data, s);
         }
     }
 
     private void announceLevelUp(Player player, int level, Settings s) {
-        String raw = s.message("level-up");
-        if (raw.isEmpty()) {
-            return;
-        }
-        msg.send(player, raw,
+        msg.sendKey(player, "level-up",
                 "level", level,
                 "health", trim(s.healthBonus(level)),
                 "attack", trim(s.attackBonus(level)));
-    }
-
-    private void runUnlocks(Player player, PlayerData data, Settings s) {
-        for (UnlockRule rule : s.unlocks) {
-            String key = "level:" + rule.level();
-            if (rule.once()) {
-                if (data.level() < rule.level() || data.hasUnlock(key)) {
-                    continue;
-                }
-                data.addUnlock(key);
-            } else if (data.level() != rule.level()) {
-                continue;
-            }
-
-            if (rule.message() != null && !rule.message().isEmpty()) {
-                msg.send(player, rule.message(), "level", data.level());
-            }
-            for (String cmd : rule.commands()) {
-                String parsed = cmd
-                        .replace("%player%", player.getName())
-                        .replace("%level%", String.valueOf(data.level()))
-                        .replace("%uuid%", player.getUniqueId().toString());
-                try {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), parsed);
-                } catch (RuntimeException e) {
-                    plugin.getLogger().warning("执行等级解锁命令失败（" + key + "）：" + parsed + " -> " + e.getMessage());
-                }
-            }
-        }
     }
 
     /** 直接设置等级。经验清零，属性重算。 */

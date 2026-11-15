@@ -7,8 +7,8 @@
 settings:
   # 等级区间：start-level ~ max-level
   start-level: 1
-  # 满级等级。想拉长养成线把这里改成 100，其余不用动
-  max-level: 50
+  # 满级等级。想拉长养成线改这里即可，经验公式会自动适配，不需要动其他配置
+  max-level: 20
   # 升级时溢出的经验是否带入下一级（false = 归零）
   carry-over: true
   # 满级后是否继续累计 total-xp（用于排行榜统计）
@@ -25,26 +25,24 @@ settings:
 #  表达式支持：+ - * / % ^ ( )  floor ceil round min max pow abs sqrt
 # ------------------------------------------------------------
 xp-curve:
-  mode: segments
-  fallback-formula: "60 * level"
+  mode: formula
+  # 默认一条公式覆盖所有等级，改 max-level 时曲线自动适配，
+  # 不会出现「分段只写到 20 级、21 级开始倒挂」这种问题
+  formula: "80 * level + 20 * pow(level, 1.8)"
+  fallback-formula: "80 * level + 20 * pow(level, 1.8)"
 
-  # mode=table 时生效（示例，按需展开）
+  # mode=table 时生效：逐级写死，未列出的等级回落到 fallback-formula
   table:
-    1: 60
-    2: 120
-    3: 180
+    1: 100
+    2: 230
 
-  # mode=segments 时生效
-  # 1-10 快速上手，11-30 中速，31-50 明显拉长
-  # 三段在接缝处刻意保持连续（10 级 600 → 11 级 690，30 级 2400 → 31 级 2560），
-  # 避免玩家在同一处感受到经验倒挂或断层
+  # mode=segments 时生效：分段覆盖，命中第一个匹配段，其余回落到 fallback-formula
+  # 如果切到这个模式，请确保覆盖 1 到 max-level 整个区间
   segments:
-    - range: "1-10"
-      formula: "60 * level"
-    - range: "11-30"
-      formula: "600 + 90 * (level - 10)"
-    - range: "31-50"
-      formula: "2400 + 100 * (level - 30) + 60 * pow(level - 30, 2)"
+    - range: "1-5"
+      formula: "80 * level"
+    - range: "6-20"
+      formula: "400 + 150 * (level - 5) + 40 * pow(level - 5, 2)"
 
 # ------------------------------------------------------------
 #  每级属性收益
@@ -79,38 +77,6 @@ attributes:
   clamp:
     max-health: 1000.0
     attack-damage: 2000.0
-
-# ------------------------------------------------------------
-#  等级解锁：达到该等级执行一组控制台命令
-#  可用占位符：%player% 玩家名，%level% 等级，%uuid% UUID
-#  once: true = 每个玩家只执行一次，记录写入存储，重登不重复
-# ------------------------------------------------------------
-unlocks:
-  "5":
-    once: true
-    message: "<green>等级达到 5 级，已解锁 <yellow>一级通行权限</yellow>"
-    commands:
-      - "lp user %player% permission set plevel.tier.1"
-  "10":
-    once: true
-    message: "<green>等级达到 10 级，已解锁 <yellow>副本入口</yellow>"
-    commands:
-      - "lp user %player% permission set plevel.dungeon.entry"
-  "20":
-    once: true
-    message: "<green>等级达到 20 级，已解锁 <yellow>自定义铭牌</yellow>"
-    commands:
-      - "lp user %player% permission set customnameplates.use"
-  "30":
-    once: true
-    message: "<green>等级达到 30 级，属性上限提升"
-    commands:
-      - "lp user %player% permission set plevel.tier.3"
-  "50":
-    once: true
-    message: "<gold>你已抵达 50 级，成为本服首批满级玩家"
-    commands:
-      - "lp user %player% permission set plevel.maxed"
 
 # ------------------------------------------------------------
 #  击杀经验
@@ -233,27 +199,3 @@ storage:
   # 脏数据定时落盘（秒）
   flush-interval-seconds: 30
   save-on-quit: true
-
-# ------------------------------------------------------------
-#  消息（MiniMessage 语法；<prefix> 会替换为下面的前缀）
-# ------------------------------------------------------------
-messages:
-  prefix: "<gray>[<gradient:#7ee8fa:#eec0c6>等级</gradient>]<reset> "
-  info: "<prefix><white>等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max_level%</gray>  <dark_gray>|</dark_gray>  经验 <aqua>%xp%</aqua><dark_gray>/</dark_gray><gray>%xp_needed%</gray>  <dark_gray>|</dark_gray>  %progress%%"
-  level-up: "<prefix><gold>升级！</gold> <yellow>Lv.%level%</yellow> <dark_gray>(</dark_gray><red>+%health% 生命</red> <dark_gray>/</dark_gray> <red>+%attack% 攻击</red><dark_gray>)</dark_gray>"
-  xp-added: "<prefix><green>已为 <yellow>%player%</yellow> 增加 <aqua>%amount%</aqua> 经验"
-  level-set: "<prefix><green>已将 <yellow>%player%</yellow> 的等级设为 <aqua>%level%</aqua>"
-  no-permission: "<prefix><red>你没有权限执行该命令"
-  unknown-player: "<prefix><red>找不到玩家 <yellow>%player%</yellow>"
-  bad-number: "<prefix><red>数值不合法：<yellow>%input%</yellow>"
-  reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
-  max-level: "<prefix><gray>已经满级了"
-  player-only: "<prefix><red>该命令只能由玩家执行"
-  usage-info: "<prefix><gray>用法：/plevel info [玩家]"
-  usage-addxp: "<prefix><gray>用法：/plevel addxp <玩家> <数量>"
-  usage-setlevel: "<prefix><gray>用法：/plevel setlevel <玩家> <等级>"
-  usage-setxp: "<prefix><gray>用法：/plevel setxp <玩家> <数量>"
-  reset-done: "<prefix><green>已重置 <yellow>%player%</yellow> 的等级数据"
-  top-header: "<prefix><gold>等级排行榜 <gray>前 %limit% 名"
-  top-line: "<dark_gray>%rank%. <reset>%player% <dark_gray>-</dark_gray> <yellow>Lv.%level%</yellow> <gray>(%total_xp% 总经验)</gray>"
-  top-empty: "<prefix><gray>还没有任何等级数据"
