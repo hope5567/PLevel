@@ -33,6 +33,14 @@ CP="$CP;$LIB/net/kyori/adventure-text-serializer-gson/5.2.0/adventure-text-seria
 CP="$CP;$LIB/net/kyori/examination-api/1.3.0/examination-api-1.3.0.jar"
 CP="$CP;$LIB/org/xerial/sqlite-jdbc/3.46.0.0/sqlite-jdbc-3.46.0.0.jar"
 
+# @NotNull / @Nullable 注解（仅编译期需要，运行时不加载）
+ANN=$(find "$LIB/org/jetbrains/annotations" -name 'annotations-*.jar' 2>/dev/null | sort | tail -1)
+if [ -n "$ANN" ]; then
+  CP="$CP;$ANN"
+else
+  echo "警告：未找到 jetbrains annotations，源码里的 @NotNull 会编译失败" >&2
+fi
+
 # CommandSender 的 BaseComponent 重载需要 bungeecord-chat
 CHAT_JAR=$(find "$LIB/net/md-5/bungeecord-chat" -name '*.jar' 2>/dev/null | head -1)
 if [ -n "$CHAT_JAR" ]; then
@@ -45,7 +53,9 @@ fi
 [ -f "$SERVER/plugins/[变量]PlaceholderAPI-2.12.3.jar" ] && CP="$CP;$SERVER/plugins/[变量]PlaceholderAPI-2.12.3.jar"
 
 mkdir -p "$OUT" "$DIST"
-find "$PROJ/src/main/java" -name '*.java' > "$PROJ/build/sources.txt"
+# 注意：javac 的 argfile 里反斜杠是转义符，所以源码清单必须用相对路径，
+# 绝对不能写带盘符的 Windows 路径（否则 \U \P 会被吃掉成乱码路径）。
+( cd "$PROJ" && find src/main/java -name '*.java' | sort > build/sources.txt )
 
 echo "编译中…"
 "$JDK/javac" -encoding UTF-8 --release 21 -nowarn -d "$OUT" -cp "$CP" "@$PROJ/build/sources.txt"

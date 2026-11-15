@@ -150,14 +150,21 @@ kill-xp:
     ENDER_DRAGON: 3000
 
   # 自定义怪 id 表 —— 副本 boss 与以后新增的自定义怪都往这里配
-  # 建怪时给实体打 PDC 标签 plevel:mob-id，值就是这里的键
+  # 键名一律小写。三种来源的写法：
+  #   1) 你在建怪时自己打的 PDC 标签值，如 "dungeon:boss_01"
+  #   2) CraftEngine 实体 id，用完整命名空间，如 "craftengine:shadow_knight"
+  #   3) MythicMobs 内部名，加 mm: 前缀并转小写，如 "mm:skeletonking"
   custom:
     "dungeon:boss_01": 500
     "dungeon:elite_01": 120
-    "ce:shadow_knight": 120
+    "craftengine:shadow_knight": 120
+    "mm:skeletonking": 300
 
   # 手段 A：PDC 标签（推荐主用，任何插件都能写，不依赖 API）
-  # 打标签示例：/data merge entity @e[limit=1] {Tags:[],PersistentData:...}
+  # 打标签示例（26.x，Bukkit 的 PDC 存在实体的 BukkitValues 里）：
+  #   /data merge entity @n[limit=1] {BukkitValues:{"plevel:mob-id":"dungeon:boss_01"}}
+  # 也可以直接指定经验，跳过查表：
+  #   /data merge entity @n[limit=1] {BukkitValues:{"plevel:xp":250}}
   pdc:
     enabled: true
     # plevel:xp      直接指定经验值，优先级最高
@@ -166,9 +173,9 @@ kill-xp:
     mob-id-key: "mob-id"
 
   # 手段 B：CraftEngine 实体 id（反射，失败静默降级）
+  # CE 返回的是完整命名空间 id，直接去 custom 表查，不需要额外前缀
   craftengine:
     enabled: true
-    prefix: "ce:"
 
   # 手段 C：MythicMobs 内部名（反射，未安装自动跳过）
   mythicmobs:
