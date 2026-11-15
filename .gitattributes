@@ -1,0 +1,10 @@
+# 默认文本文件统一 LF，避免 shell 脚本在 Windows 检出后被 CRLF 破坏
+* text=auto eol=lf
+
+*.sh   text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+*.jar  binary
+*.png  binary
+*.db   binary
