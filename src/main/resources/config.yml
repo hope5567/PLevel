@@ -1,0 +1,250 @@
+# ============================================================
+#  PLevel — 玩家等级插件
+#  改动后执行 /plevel reload 生效（在线玩家属性会自动重算）
+#  本文件所有数值均为初始参考值，按实际手感调整即可
+# ============================================================
+
+settings:
+  # 等级区间：start-level ~ max-level
+  start-level: 1
+  # 满级等级。想拉长养成线把这里改成 100，其余不用动
+  max-level: 50
+  # 升级时溢出的经验是否带入下一级（false = 归零）
+  carry-over: true
+  # 满级后是否继续累计 total-xp（用于排行榜统计）
+  keep-xp-at-max-level: true
+  # 单次加经验的硬上限，防误操作（0 = 不限）
+  max-xp-per-call: 100000
+
+# ------------------------------------------------------------
+#  经验曲线：从 level 升到 level+1 需要多少经验
+#  mode: formula | table | segments
+#    formula  = 单一表达式，变量 level
+#    table    = 逐级写死，未列出的等级用 fallback-formula
+#    segments = 分段覆盖，命中第一个匹配段，其余用 fallback-formula
+#  表达式支持：+ - * / % ^ ( )  floor ceil round min max pow abs sqrt
+# ------------------------------------------------------------
+xp-curve:
+  mode: segments
+  fallback-formula: "60 * level"
+
+  # mode=table 时生效（示例，按需展开）
+  table:
+    1: 60
+    2: 120
+    3: 180
+
+  # mode=segments 时生效
+  # 1-10 快速上手，11-30 中速，31-50 明显拉长
+  segments:
+    - range: "1-10"
+      formula: "60 * level"
+    - range: "11-30"
+      formula: "300 + 80 * (level - 10)"
+    - range: "31-50"
+      formula: "5000 + 400 * (level - 30) + 20 * pow(level - 30, 2)"
+
+# ------------------------------------------------------------
+#  每级属性收益
+#  总加成 = per-level * (level - start-level)，overrides 里的等级用绝对值覆盖
+#  只用 AttributeModifier，不改 base value，不会与分世界背包插件冲突
+# ------------------------------------------------------------
+attributes:
+  enabled: true
+  # 升级时把新增的最大生命直接补成当前血量
+  heal-on-levelup: true
+
+  max-health:
+    per-level: 2.0
+    operation: ADD_NUMBER
+  attack-damage:
+    per-level: 0.5
+    operation: ADD_NUMBER
+
+  # 特定等级写死「总加成」（绝对值，不是增量），做阶段性跳变
+  overrides:
+    10:
+      max-health: 30.0
+      attack-damage: 8.0
+    25:
+      max-health: 80.0
+      attack-damage: 15.0
+    50:
+      max-health: 200.0
+      attack-damage: 35.0
+
+  # 安全钳制：spigot.yml 的 attribute.maxHealth.max 是 1024
+  clamp:
+    max-health: 1000.0
+    attack-damage: 2000.0
+
+# ------------------------------------------------------------
+#  等级解锁：达到该等级执行一组控制台命令
+#  可用占位符：%player% 玩家名，%level% 等级，%uuid% UUID
+#  once: true = 每个玩家只执行一次，记录写入存储，重登不重复
+# ------------------------------------------------------------
+unlocks:
+  "5":
+    once: true
+    message: "<green>等级达到 5 级，已解锁 <yellow>一级通行权限</yellow>"
+    commands:
+      - "lp user %player% permission set plevel.tier.1"
+  "10":
+    once: true
+    message: "<green>等级达到 10 级，已解锁 <yellow>副本入口</yellow>"
+    commands:
+      - "lp user %player% permission set plevel.dungeon.entry"
+  "20":
+    once: true
+    message: "<green>等级达到 20 级，已解锁 <yellow>自定义铭牌</yellow>"
+    commands:
+      - "lp user %player% permission set customnameplates.use"
+  "30":
+    once: true
+    message: "<green>等级达到 30 级，属性上限提升"
+    commands:
+      - "lp user %player% permission set plevel.tier.3"
+  "50":
+    once: true
+    message: "<gold>你已抵达 50 级，成为本服首批满级玩家"
+    commands:
+      - "lp user %player% permission set plevel.maxed"
+
+# ------------------------------------------------------------
+#  击杀经验
+# ------------------------------------------------------------
+kill-xp:
+  enabled: true
+  # 未命中任何表的生物给多少经验
+  default-xp: 0
+
+  # 原版实体（EntityType 名，大小写不敏感）
+  mobs:
+    ZOMBIE: 5
+    ZOMBIE_VILLAGER: 5
+    HUSK: 6
+    DROWNED: 6
+    SKELETON: 5
+    STRAY: 6
+    CREEPER: 6
+    SPIDER: 5
+    CAVE_SPIDER: 4
+    SLIME: 3
+    MAGMA_CUBE: 4
+    ENDERMAN: 12
+    WITCH: 10
+    PILLAGER: 8
+    VINDICATOR: 10
+    BLAZE: 12
+    WITHER_SKELETON: 15
+    PIGLIN: 8
+    PIGLIN_BRUTE: 18
+    HOGLIN: 10
+    GUARDIAN: 14
+    ELDER_GUARDIAN: 200
+    RAVAGER: 60
+    EVOKER: 50
+    PHANTOM: 8
+    SHULKER: 20
+    WITHER: 800
+    ENDER_DRAGON: 3000
+
+  # 自定义怪 id 表 —— 副本 boss 与以后新增的自定义怪都往这里配
+  # 建怪时给实体打 PDC 标签 plevel:mob-id，值就是这里的键
+  custom:
+    "dungeon:boss_01": 500
+    "dungeon:elite_01": 120
+    "ce:shadow_knight": 120
+
+  # 手段 A：PDC 标签（推荐主用，任何插件都能写，不依赖 API）
+  # 打标签示例：/data merge entity @e[limit=1] {Tags:[],PersistentData:...}
+  pdc:
+    enabled: true
+    # plevel:xp      直接指定经验值，优先级最高
+    xp-key: "xp"
+    # plevel:mob-id  自定义怪 id，再到 custom 表查
+    mob-id-key: "mob-id"
+
+  # 手段 B：CraftEngine 实体 id（反射，失败静默降级）
+  craftengine:
+    enabled: true
+    prefix: "ce:"
+
+  # 手段 C：MythicMobs 内部名（反射，未安装自动跳过）
+  mythicmobs:
+    enabled: true
+    prefix: "mm:"
+
+  # 手段 D：按自定义名精确匹配（兜底，默认关闭，改名即失效且玩家可伪造）
+  name-match:
+    enabled: false
+    table:
+      "血月尸王": 90
+
+# ------------------------------------------------------------
+#  防刷
+# ------------------------------------------------------------
+anti-farm:
+  # 这些生成原因的生物不给经验（刷怪笼、刷怪蛋、插件生成）
+  ignore-spawn-reasons:
+    - SPAWNER
+    - SPAWNER_EGG
+    - CUSTOM
+    - BUILD_SNOWMAN
+
+  # 同一只怪只结算一次的去重窗口（秒）
+  dedupe-window-seconds: 120
+
+  # 每分钟经验上限（0 = 不限）
+  max-xp-per-minute: 3000
+
+  # 同类型生物在窗口内击杀超过 N 只后不再给经验（防刷怪塔）
+  same-mob-window-seconds: 60
+  same-mob-max-kills: 40
+
+  # AFK：N 秒内无位移/转向/聊天/指令则不给经验（0 = 关闭）
+  afk-seconds: 180
+
+  # 击杀者必须已通过 AuthMe 登录
+  require-authenticated: true
+
+# ------------------------------------------------------------
+#  存储
+#  等级数据全局单份，键只有 UUID，不含世界维度
+# ------------------------------------------------------------
+storage:
+  # sqlite | yaml
+  type: sqlite
+  sqlite:
+    file: "plevel.db"
+    # 驱动加载失败时降级到 yaml 保命
+    fallback-to-yaml: true
+  yaml:
+    folder: "data"
+  # 脏数据定时落盘（秒）
+  flush-interval-seconds: 30
+  save-on-quit: true
+
+# ------------------------------------------------------------
+#  消息（MiniMessage 语法；<prefix> 会替换为下面的前缀）
+# ------------------------------------------------------------
+messages:
+  prefix: "<gray>[<gradient:#7ee8fa:#eec0c6>等级</gradient>]<reset> "
+  info: "<prefix><white>等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max_level%</gray>  <dark_gray>|</dark_gray>  经验 <aqua>%xp%</aqua><dark_gray>/</dark_gray><gray>%xp_needed%</gray>  <dark_gray>|</dark_gray>  %progress%%"
+  level-up: "<prefix><gold>升级！</gold> <yellow>Lv.%level%</yellow> <dark_gray>(</dark_gray><red>+%health% 生命</red> <dark_gray>/</dark_gray> <red>+%attack% 攻击</red><dark_gray>)</dark_gray>"
+  xp-added: "<prefix><green>已为 <yellow>%player%</yellow> 增加 <aqua>%amount%</aqua> 经验"
+  level-set: "<prefix><green>已将 <yellow>%player%</yellow> 的等级设为 <aqua>%level%</aqua>"
+  no-permission: "<prefix><red>你没有权限执行该命令"
+  unknown-player: "<prefix><red>找不到玩家 <yellow>%player%</yellow>"
+  bad-number: "<prefix><red>数值不合法：<yellow>%input%</yellow>"
+  reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
+  max-level: "<prefix><gray>已经满级了"
+  player-only: "<prefix><red>该命令只能由玩家执行"
+  usage-info: "<prefix><gray>用法：/plevel info [玩家]"
+  usage-addxp: "<prefix><gray>用法：/plevel addxp <玩家> <数量>"
+  usage-setlevel: "<prefix><gray>用法：/plevel setlevel <玩家> <等级>"
+  usage-setxp: "<prefix><gray>用法：/plevel setxp <玩家> <数量>"
+  reset-done: "<prefix><green>已重置 <yellow>%player%</yellow> 的等级数据"
+  top-header: "<prefix><gold>等级排行榜 <gray>前 %limit% 名"
+  top-line: "<dark_gray>%rank%. <reset>%player% <dark_gray>-</dark_gray> <yellow>Lv.%level%</yellow> <gray>(%total_xp% 总经验)</gray>"
+  top-empty: "<prefix><gray>还没有任何等级数据"

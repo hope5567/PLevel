@@ -1,0 +1,23 @@
+# 构建产物
+build/
+dist/
+out/
+
+# 编译中间文件
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 本地覆盖（不提交个人环境路径）
+build.local.sh

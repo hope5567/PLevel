@@ -1,0 +1,31 @@
+name: PLevel
+version: 1.0.0
+main: cn.vos.plevel.PLevelPlugin
+api-version: '1.21'
+authors: [VOS-User]
+description: 玩家等级 / 经验 / 属性加成 / 等级解锁
+website: https://github.com/
+softdepend:
+  - PlaceholderAPI
+  - AuthMe
+  - CraftEngine
+  - LuckPerms
+  - Multiverse-Core
+  - Multiverse-Inventories
+
+libraries:
+  - 'org.xerial:sqlite-jdbc:3.46.0.0'
+
+commands:
+  plevel:
+    description: 玩家等级主命令
+    usage: /plevel help
+    aliases: [plv]
+
+permissions:
+  plevel.use:
+    description: 查看自己的等级
+    default: true
+  plevel.admin:
+    description: 管理等级数据（addxp/setlevel/setxp/reset/reload/top/debug）
+    default: op
