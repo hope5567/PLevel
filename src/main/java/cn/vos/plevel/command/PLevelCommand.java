@@ -15,6 +15,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -36,7 +37,7 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
             "info", "stats", "top", "worldlevel",
-            "addxp", "setlevel", "setxp", "reset", "reload", "help");
+            "addxp", "setlevel", "setxp", "reset", "moblevel", "reload", "help");
 
     private static final List<String> WORLD_ACTIONS = List.of("set", "recalc");
 
@@ -69,6 +70,7 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
                 case "reset" -> reset(sender, args);
                 case "top" -> top(sender, args);
                 case "worldlevel" -> worldLevel(sender, args);
+                case "moblevel" -> mobLevel(sender);
                 case "reload" -> reload(sender);
                 case "help" -> help(sender);
                 default -> help(sender);
@@ -332,6 +334,29 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
             }
             default -> msg.sendKey(sender, "usage-worldlevel");
         }
+    }
+
+    /**
+     * /plevel moblevel —— 把准星对准一只生物，看它到底有没有被定级。
+     *
+     * 排查「怪物没等级牌」时先跑这个：能一眼区分「压根没定级」「定了级但名字被覆盖」
+     * 「属性没生效」三种情况。
+     */
+    private void mobLevel(CommandSender sender) {
+        if (!sender.hasPermission("plevel.admin")) {
+            msg.sendKey(sender, "no-permission");
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            msg.sendKey(sender, "player-only");
+            return;
+        }
+        Entity target = player.getTargetEntity(8);
+        if (target == null) {
+            msg.sendKey(sender, "mob-level-no-target");
+            return;
+        }
+        msg.sendKey(sender, "mob-level-info", "detail", plugin.mobLeveler().describe(target));
     }
 
     private void reload(CommandSender sender) {

@@ -113,6 +113,11 @@ world-level:
 mob-level:
   # 给生成出来的怪物定级并放大属性
   enabled: true
+  # 排查用。打开后每次生成都会在控制台写一行判定过程：
+  #   [mob-level] level ZOMBIE reason=COMMAND world=0 -> Lv.5 | max-health=27.2 ...
+  #   [mob-level] skip ZOMBIE：已有自定义名 "血月尸王"
+  # 平时保持 false，否则刷怪塔会把日志刷满
+  debug: false
   # 怪物等级区间，变量只有 world_level（怪物自己的等级此时还没算出来）
   # 默认：世界等级 0 → 1~8 级，世界等级 4 → 17~48 级
   min-formula: "1 + 4 * world_level"

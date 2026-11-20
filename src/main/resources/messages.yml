@@ -70,6 +70,9 @@ reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
 
 # ---------- 错误提示 ----------
 no-permission: "<prefix><red>你没有权限执行该命令"
+player-only: "<prefix><red>该命令只能由玩家执行"
+mob-level-no-target: "<prefix><gray>请把准星对准一只生物（8 格内）再执行"
+mob-level-info: "<prefix><white>%detail%"
 unknown-player: "<prefix><red>找不到玩家 <yellow>%player%</yellow>"
 bad-number: "<prefix><red>数值不合法：<yellow>%input%</yellow>"
 max-level: "<prefix><gray>已经满级了"
@@ -112,4 +115,5 @@ help-admin:
   - "<yellow>/plevel reset <gray><玩家> <dark_gray>- <gray>重置等级数据"
   - "<yellow>/plevel worldlevel set <gray><等级> <dark_gray>- <gray>强制设置世界等级"
   - "<yellow>/plevel worldlevel recalc <dark_gray>- <gray>按在线玩家立即重算世界等级"
+  - "<yellow>/plevel moblevel <dark_gray>- <gray>查看准星生物的等级与属性（排查用）"
   - "<yellow>/plevel reload <dark_gray>- <gray>重载配置"

@@ -84,7 +84,7 @@ public final class PLevelPlugin extends JavaPlugin {
 
         // 世界等级要先于怪物定级器构建：定级器每次生成都要读它的当前值
         worldLevel = new WorldLevelManager(store, levels, msg, getLogger(), settings.worldLevel);
-        mobLeveler = new MobLeveler(this, levels, worldLevel);
+        mobLeveler = new MobLeveler(this, levels, worldLevel, getLogger());
 
         getServer().getPluginManager().registerEvents(activity, this);
         getServer().getPluginManager().registerEvents(mobLeveler, this);
@@ -125,8 +125,11 @@ public final class PLevelPlugin extends JavaPlugin {
                 + " | 属性加成 " + (settings.attrEnabled ? "开启" : "关闭")
                 + " | 击杀经验 " + (settings.killXpEnabled ? "开启" : "关闭")
                 + " | 世界等级 " + (settings.worldLevel.enabled
-                        ? worldLevel.level() + "（怪物 " + worldLevel.mobMinLevel()
-                                + "~" + worldLevel.mobMaxLevel() + " 级）"
+                        ? worldLevel.level() + "/" + settings.worldLevel.max
+                        : "关闭（按 0 计算）")
+                + " | 怪物等级 " + (settings.mobLevel.enabled
+                        ? worldLevel.mobMinLevel() + "~" + worldLevel.mobMaxLevel() + " 级"
+                                + (settings.mobLevel.debug ? "（debug 开）" : "")
                         : "关闭"));
     }
 

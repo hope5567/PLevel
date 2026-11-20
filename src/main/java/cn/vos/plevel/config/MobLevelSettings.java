@@ -45,12 +45,15 @@ public final class MobLevelSettings {
     public final boolean xpScaling;
     public final double xpPerLevel;
     public final double xpMaxMultiplier;
+    /** 打开后每次生成都往控制台写一行判定过程，排查「为什么这只怪没等级」用。 */
+    public final boolean debug;
 
     private MobLevelSettings(boolean enabled, Expression minFormula, Expression maxFormula,
                              boolean skipCustomNamed, Set<CreatureSpawnEvent.SpawnReason> skipSpawnReasons,
                              boolean nametagEnabled, String nametagFormat, boolean nametagAlwaysShow,
                              Scaling maxHealth, Scaling attackDamage, Scaling armor,
-                             boolean xpScaling, double xpPerLevel, double xpMaxMultiplier) {
+                             boolean xpScaling, double xpPerLevel, double xpMaxMultiplier,
+                             boolean debug) {
         this.enabled = enabled;
         this.minFormula = minFormula;
         this.maxFormula = maxFormula;
@@ -65,6 +68,7 @@ public final class MobLevelSettings {
         this.xpScaling = xpScaling;
         this.xpPerLevel = xpPerLevel;
         this.xpMaxMultiplier = xpMaxMultiplier;
+        this.debug = debug;
     }
 
     public static MobLevelSettings disabled() {
@@ -74,7 +78,7 @@ public final class MobLevelSettings {
                 true, Set.of(),
                 false, "<gray>Lv.%level%</gray>", false,
                 new Scaling("off", 0, 1), new Scaling("off", 0, 1), new Scaling("off", 0, 1),
-                false, 0, 1);
+                false, 0, 1, false);
     }
 
     public static MobLevelSettings load(FileConfiguration c, Logger log) {
@@ -108,8 +112,10 @@ public final class MobLevelSettings {
         double xpPerLevel = Math.max(0.0, c.getDouble("mob-level.xp-scaling.per-level", 0.10));
         double xpMax = Math.max(1.0, c.getDouble("mob-level.xp-scaling.max-multiplier", 5.0));
 
+        boolean debug = c.getBoolean("mob-level.debug", false);
+
         return new MobLevelSettings(enabled, min, max, skipCustomNamed, skipReasons,
-                nametag, format, alwaysShow, hp, atk, armor, xpScaling, xpPerLevel, xpMax);
+                nametag, format, alwaysShow, hp, atk, armor, xpScaling, xpPerLevel, xpMax, debug);
     }
 
     private static Scaling loadScaling(FileConfiguration c, String path, double defPerLevel, double defMax) {
