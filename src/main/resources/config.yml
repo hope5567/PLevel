@@ -79,6 +79,80 @@ attributes:
     attack-damage: 2000.0
 
 # ------------------------------------------------------------
+#  世界等级与怪物等级
+#
+#  理念：冒险等阶（玩家等级）整体提升 → 世界等级提升 → 野外怪物变强。
+#  世界等级是整个服务器一份的刻度，存在 plevel_meta 里，默认只升不降。
+#  怪物等级在生成瞬间按当前世界等级的区间随机，写进实体 PDC，一生只定一次。
+# ------------------------------------------------------------
+world-level:
+  # 关掉后不自动计算，也不再给怪物定级
+  enabled: true
+  # auto   = 按在线玩家等级统计自动推导（默认）
+  # manual = 只用下面的 manual-level，不自动计算
+  mode: auto
+  # mode=manual 时使用的固定世界等级
+  manual-level: 0
+  # auto 模式的统计口径：median（中位数，推荐）| average（平均）| max（最高）
+  # 用中位数，是为了不让一两个高等级玩家把整个服务器的难度拉上去
+  source: median
+  # 世界等级上限。玩家等级上限 20、每 5 级一档时，4 就是满档
+  # 注意：改了 settings.max-level 记得同步调整这里，否则刻度会提前到顶
+  max: 4
+  # 玩家等级每涨这么多级，世界等级提升一级
+  levels-per-tier: 5
+  # 是否允许自动下调（默认 false，只升不降）
+  # 关掉更符合「世界等级是阶段性成果」的直觉；管理员仍可用 set 强制下调
+  allow-downgrade: false
+  # 重算间隔（秒）
+  recalc-interval-seconds: 300
+  # 在线玩家少于此数时不重算。
+  # 默认 1 是为了让小服也能推进；人数多的服可以调到 2~3，避免单人上线就定刻度
+  min-samples: 1
+
+mob-level:
+  # 给生成出来的怪物定级并放大属性
+  enabled: true
+  # 怪物等级区间，变量只有 world_level（怪物自己的等级此时还没算出来）
+  # 默认：世界等级 0 → 1~8 级，世界等级 4 → 17~48 级
+  min-formula: "1 + 4 * world_level"
+  max-formula: "8 + 10 * world_level"
+  # 跳过已有自定义名的实体（MythicMobs / CraftEngine / 副本 Boss）
+  # 它们的属性与名字由各自系统管理，核心不去覆盖
+  skip-custom-named: true
+  # 这些生成原因不定级（默认空 = 全部定级，包括刷怪笼）
+  # 注意：这里只影响等级与属性，经验是否发放仍由 anti-farm.ignore-spawn-reasons 决定
+  skip-spawn-reasons: []
+
+  # 头顶等级牌
+  nametag:
+    enabled: true
+    # %level% = 怪物等级，%name% = 原版生物名（跟随客户端语言）
+    format: "<dark_gray>[<yellow>Lv.%level%</yellow>]</dark_gray> <white>%name%</white>"
+    # true = 一直显示；false = 只有瞄准/受伤时才看到
+    always-show: true
+
+  # 属性缩放：value = 基础值 * min(1 + (等级-1)*per-level, max-multiplier)
+  # 基础值取原版默认值，不会被其他插件改过的数值污染
+  attributes:
+    max-health:
+      per-level: 0.08
+      max-multiplier: 8.0
+    attack-damage:
+      per-level: 0.06
+      max-multiplier: 5.0
+    armor:
+      per-level: 0.03
+      max-multiplier: 4.0
+
+  # 击杀经验按怪物等级放大
+  # 最终经验 = 原配置经验 * min(1 + (等级-1)*per-level, max-multiplier)
+  xp-scaling:
+    enabled: true
+    per-level: 0.10
+    max-multiplier: 5.0
+
+# ------------------------------------------------------------
 #  击杀经验
 # ------------------------------------------------------------
 kill-xp:

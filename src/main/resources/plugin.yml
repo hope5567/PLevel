@@ -1,5 +1,5 @@
 name: PLevel
-version: 1.1.1
+version: 1.2.0
 main: cn.vos.plevel.PLevelPlugin
 # 服务端是 Leaf 26.3，这里声明 1.21 而非 26.3：Bukkit 允许插件声明低于服务端的
 # api-version，写低只是拿不到新版本默认行为变更，写高则会被直接拒绝加载。

@@ -136,6 +136,28 @@ public final class SqliteStorage implements Storage {
     }
 
     @Override
+    public String meta(String key) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT v FROM plevel_meta WHERE k = ?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    @Override
+    public void meta(String key, String value) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO plevel_meta (k, v) VALUES (?, ?)
+                ON CONFLICT(k) DO UPDATE SET v = excluded.v
+                """)) {
+            ps.setString(1, key);
+            ps.setString(2, value);
+            ps.executeUpdate();
+        }
+    }
+
+    @Override
     public void close() throws Exception {
         if (conn != null && !conn.isClosed()) {
             conn.close();

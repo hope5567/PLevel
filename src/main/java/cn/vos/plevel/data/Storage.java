@@ -20,6 +20,17 @@ public interface Storage {
 
     List<TopEntry> top(int limit) throws Exception;
 
+    /**
+     * 读取一条全局元数据，不存在返回 null。
+     *
+     * 目前只用于世界等级这类「整个服务器一份」的状态 —— 它不属于任何玩家，
+     * 塞进 plevel_players 会造出一条没意义的假记录。
+     */
+    String meta(String key) throws Exception;
+
+    /** 写入一条全局元数据，已存在则覆盖。 */
+    void meta(String key, String value) throws Exception;
+
     void close() throws Exception;
 
     default String describe() {

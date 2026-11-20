@@ -6,6 +6,7 @@ import cn.vos.plevel.data.PlayerData;
 import cn.vos.plevel.data.Storage;
 import cn.vos.plevel.level.LevelManager;
 import cn.vos.plevel.util.Msg;
+import cn.vos.plevel.world.WorldLevelManager;
 import org.bukkit.Bukkit;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -34,7 +35,10 @@ import java.util.Set;
 public final class PLevelCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "info", "stats", "addxp", "setlevel", "setxp", "reset", "top", "reload", "help");
+            "info", "stats", "top", "worldlevel",
+            "addxp", "setlevel", "setxp", "reset", "reload", "help");
+
+    private static final List<String> WORLD_ACTIONS = List.of("set", "recalc");
 
     private final PLevelPlugin plugin;
     private final LevelManager levels;
@@ -64,6 +68,7 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
                 case "setxp" -> setXp(sender, args);
                 case "reset" -> reset(sender, args);
                 case "top" -> top(sender, args);
+                case "worldlevel" -> worldLevel(sender, args);
                 case "reload" -> reload(sender);
                 case "help" -> help(sender);
                 default -> help(sender);
@@ -276,6 +281,59 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    /**
+     * /plevel worldlevel           查看当前世界等级与怪物等级区间
+     * /plevel worldlevel set <n>   管理员强制设置（允许下调）
+     * /plevel worldlevel recalc    立即按在线玩家重算（只升不降）
+     */
+    private void worldLevel(CommandSender sender, String[] args) {
+        WorldLevelManager world = plugin.worldLevel();
+        if (world == null || !levels.settings().worldLevel.enabled) {
+            msg.sendKey(sender, "world-level-disabled");
+            return;
+        }
+        if (!sender.hasPermission("plevel.use")) {
+            msg.sendKey(sender, "no-permission");
+            return;
+        }
+
+        if (args.length == 1) {
+            msg.sendList(sender, "world-level",
+                    "level", world.level(),
+                    "max", world.settings().max,
+                    "mob_min", world.mobMinLevel(),
+                    "mob_max", world.mobMaxLevel());
+            return;
+        }
+
+        if (!sender.hasPermission("plevel.admin")) {
+            msg.sendKey(sender, "no-permission");
+            return;
+        }
+
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "set" -> {
+                if (args.length < 3) {
+                    msg.sendKey(sender, "usage-worldlevel-set");
+                    return;
+                }
+                int applied = world.force(Integer.parseInt(args[2].trim()));
+                msg.sendKey(sender, "world-level-set",
+                        "level", applied,
+                        "mob_min", world.mobMinLevel(),
+                        "mob_max", world.mobMaxLevel());
+            }
+            case "recalc" -> {
+                boolean changed = world.recalc();
+                msg.sendKey(sender, changed ? "world-level-recalc-changed" : "world-level-recalc-same",
+                        "level", world.level(),
+                        "mob_min", world.mobMinLevel(),
+                        "mob_max", world.mobMaxLevel());
+            }
+            default -> msg.sendKey(sender, "usage-worldlevel");
+        }
+    }
+
     private void reload(CommandSender sender) {
         if (!sender.hasPermission("plevel.admin")) {
             msg.sendKey(sender, "no-permission");
@@ -309,6 +367,9 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
+            if ("worldlevel".equals(sub)) {
+                return filter(WORLD_ACTIONS, args[1]);
+            }
             if (Set.of("addxp", "setlevel", "setxp", "reset", "info", "stats").contains(sub)) {
                 List<String> names = new ArrayList<>();
                 for (Player p : Bukkit.getOnlinePlayers()) {

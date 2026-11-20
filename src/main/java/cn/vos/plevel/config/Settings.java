@@ -91,6 +91,10 @@ public final class Settings {
     public final int flushIntervalSeconds;
     public final boolean saveOnQuit;
 
+    // 世界等级与怪物等级
+    public final WorldLevelSettings worldLevel;
+    public final MobLevelSettings mobLevel;
+
     private Settings(Builder b) {
         this.startLevel = b.startLevel;
         this.maxLevel = b.maxLevel;
@@ -142,6 +146,8 @@ public final class Settings {
         this.yamlFolder = b.yamlFolder;
         this.flushIntervalSeconds = b.flushIntervalSeconds;
         this.saveOnQuit = b.saveOnQuit;
+        this.worldLevel = b.worldLevel;
+        this.mobLevel = b.mobLevel;
     }
 
     /** 某等级的生命加成总量（绝对值，不是增量）。 */
@@ -267,6 +273,9 @@ public final class Settings {
         b.yamlFolder = c.getString("storage.yaml.folder", "data");
         b.flushIntervalSeconds = Math.max(5, c.getInt("storage.flush-interval-seconds", 30));
         b.saveOnQuit = c.getBoolean("storage.save-on-quit", true);
+
+        b.worldLevel = WorldLevelSettings.load(c, log);
+        b.mobLevel = MobLevelSettings.load(c, log);
 
         return new Settings(b);
     }
@@ -444,5 +453,7 @@ public final class Settings {
         String yamlFolder = "data";
         int flushIntervalSeconds = 30;
         boolean saveOnQuit = true;
+        WorldLevelSettings worldLevel = WorldLevelSettings.disabled();
+        MobLevelSettings mobLevel = MobLevelSettings.disabled();
     }
 }

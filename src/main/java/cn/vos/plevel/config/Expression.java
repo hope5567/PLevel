@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 无依赖的算术表达式求值器，供经验曲线使用。
+ * 无依赖的算术表达式求值器，供经验曲线与怪物等级使用。
  *
- * 支持：+ - * / % ^ ( )，常量、变量 level，
+ * 支持：+ - * / % ^ ( )，变量 level / world_level，
  * 函数 floor ceil round abs sqrt min max pow。
  *
  * 之所以自己写而不是引入 exp4j，是因为服务器 libraries 里没有现成的表达式库，
@@ -16,6 +16,9 @@ import java.util.Locale;
  * 线程安全：词法结果在构造时算好并不可变，每次 eval 都新建一个解析器实例，
  * 解析游标不落在共享对象上。因此 PAPI 的异步 onRequest 与主线程同时
  * 读同一个 XpCurve 也不会互相踩游标。
+ *
+ * 变量用两个 double 直接携带而不是 Map，是为了让怪物生成这种高频路径
+ * 不产生任何临时对象。
  */
 public final class Expression {
 
@@ -40,8 +43,19 @@ public final class Expression {
 
     /** 以指定等级为变量求值。可并发调用。 */
     public double eval(double level) {
-        Parser parser = new Parser(toks, source);
-        double value = parser.parseExpr(level);
+        return evalInternal(level, 0.0);
+    }
+
+    /**
+     * 带世界等级的求值。怪物等级区间公式需要同时读玩家等级与世界等级。
+     */
+    public double eval(double level, double worldLevel) {
+        return evalInternal(level, worldLevel);
+    }
+
+    private double evalInternal(double level, double worldLevel) {
+        Parser parser = new Parser(toks, source, level, worldLevel);
+        double value = parser.parseExpr();
         if (parser.peek().type() != Type.END) {
             throw new IllegalArgumentException("表达式末尾有多余内容：" + source);
         }
@@ -95,11 +109,15 @@ public final class Expression {
 
         private final List<Tok> toks;
         private final String source;
+        private final double level;
+        private final double worldLevel;
         private int pos;
 
-        private Parser(List<Tok> toks, String source) {
+        private Parser(List<Tok> toks, String source, double level, double worldLevel) {
             this.toks = toks;
             this.source = source;
+            this.level = level;
+            this.worldLevel = worldLevel;
         }
 
         private Tok peek() {
@@ -110,13 +128,22 @@ public final class Expression {
             return toks.get(pos++);
         }
 
-        private double parseExpr(double level) {
-            double v = parseTerm(level);
+        private double variable(String name) {
+            return switch (name) {
+                case "level" -> level;
+                case "world_level" -> worldLevel;
+                default -> throw new IllegalArgumentException(
+                        "未知变量：" + name + "（只支持 level / world_level）");
+            };
+        }
+
+        private double parseExpr() {
+            double v = parseTerm();
             while (true) {
                 Tok t = peek();
                 if (t.type() == Type.OP && ("+".equals(t.name()) || "-".equals(t.name()))) {
                     next();
-                    double r = parseTerm(level);
+                    double r = parseTerm();
                     v = "+".equals(t.name()) ? v + r : v - r;
                 } else {
                     return v;
@@ -124,13 +151,13 @@ public final class Expression {
             }
         }
 
-        private double parseTerm(double level) {
-            double v = parseUnary(level);
+        private double parseTerm() {
+            double v = parseUnary();
             while (true) {
                 Tok t = peek();
                 if (t.type() == Type.OP && ("*".equals(t.name()) || "/".equals(t.name()) || "%".equals(t.name()))) {
                     next();
-                    double r = parseUnary(level);
+                    double r = parseUnary();
                     v = switch (t.name()) {
                         case "*" -> v * r;
                         case "/" -> {
@@ -152,38 +179,38 @@ public final class Expression {
             }
         }
 
-        private double parseUnary(double level) {
+        private double parseUnary() {
             Tok t = peek();
             if (t.type() == Type.OP) {
                 if ("-".equals(t.name())) {
                     next();
-                    return -parseUnary(level);
+                    return -parseUnary();
                 }
                 if ("+".equals(t.name())) {
                     next();
-                    return parseUnary(level);
+                    return parseUnary();
                 }
             }
-            return parsePower(level);
+            return parsePower();
         }
 
-        private double parsePower(double level) {
-            double base = parsePrimary(level);
+        private double parsePower() {
+            double base = parsePrimary();
             Tok t = peek();
             if (t.type() == Type.OP && "^".equals(t.name())) {
                 next();
-                return Math.pow(base, parseUnary(level));
+                return Math.pow(base, parseUnary());
             }
             return base;
         }
 
-        private double parsePrimary(double level) {
+        private double parsePrimary() {
             Tok t = next();
             if (t.type() == Type.NUM) {
                 return t.num();
             }
             if (t.type() == Type.LP) {
-                double v = parseExpr(level);
+                double v = parseExpr();
                 expect(Type.RP);
                 return v;
             }
@@ -192,19 +219,16 @@ public final class Expression {
                     next();
                     List<Double> args = new ArrayList<>();
                     if (peek().type() != Type.RP) {
-                        args.add(parseExpr(level));
+                        args.add(parseExpr());
                         while (peek().type() == Type.COMMA) {
                             next();
-                            args.add(parseExpr(level));
+                            args.add(parseExpr());
                         }
                     }
                     expect(Type.RP);
                     return callFunction(t.name(), args);
                 }
-                if ("level".equals(t.name())) {
-                    return level;
-                }
-                throw new IllegalArgumentException("未知变量：" + t.name() + "（只支持 level）");
+                return variable(t.name());
             }
             throw new IllegalArgumentException("表达式语法错误：" + source);
         }

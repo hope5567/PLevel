@@ -25,6 +25,10 @@
 #    %attack_total%  当前攻击力
 #    %rank%        排行名次
 #    %limit%       榜单长度
+#    %mob_min%     当前世界等级下的怪物等级下限
+#    %mob_max%     当前世界等级下的怪物等级上限
+#    %max%         世界等级上限
+#    %from% / %to% 世界等级变化前后的值
 # ============================================================
 
 # 系统名称。改这一行，下面所有用到 %name% 的地方都会跟着变
@@ -42,6 +46,18 @@ xp-gain: "<gray>+<aqua>%amount%</aqua> <gray>经验</gray> <dark_gray>(%source_l
 # config.yml 的 hud.bossbar 控制开关与样式。满级时改用 bossbar-max
 bossbar: "<green>%name% <yellow>Lv.%level%</yellow> <dark_gray>|</dark_gray> <aqua>%progress%%</aqua> <dark_gray>(</dark_gray><gray>%xp%<dark_gray>/</dark_gray>%xp_needed%</gray><dark_gray>)</dark_gray>"
 bossbar-max: "<green>%name% <yellow>Lv.%level%</yellow> <dark_gray>|</dark_gray> <gold>已满级"
+
+# ---------- 世界等级 ----------
+# 世界等级是服务器级刻度，怪物等级按它的区间生成。
+# config.yml 的 world-level / mob-level 控制数值，这里只放展示文本。
+world-level:
+  - "<prefix><white>世界等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max%</gray>"
+  - "<gray>  野外怪物等级区间 <aqua>%mob_min%</aqua> <dark_gray>~</dark_gray> <aqua>%mob_max%</aqua>"
+world-level-up: "<prefix><gold>世界等级提升！</gold> <gray>%from%</gray> <dark_gray>→</dark_gray> <yellow>%to%</yellow> <dark_gray>|</dark_gray> <gray>野外怪物变强了"
+world-level-set: "<prefix><green>世界等级已设为 <yellow>%level%</yellow> <dark_gray>(</dark_gray><gray>怪物 %mob_min%~%mob_max% 级</gray><dark_gray>)</dark_gray>"
+world-level-recalc-changed: "<prefix><green>已重算，世界等级提升到 <yellow>%level%</yellow> <dark_gray>(</dark_gray><gray>怪物 %mob_min%~%mob_max% 级</gray><dark_gray>)</dark_gray>"
+world-level-recalc-same: "<prefix><gray>已重算，世界等级保持 <yellow>%level%</yellow>"
+world-level-disabled: "<prefix><gray>世界等级功能未开启"
 
 # ---------- 命令反馈 ----------
 info: "<prefix><white>等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max_level%</gray> <dark_gray>|</dark_gray> 经验 <aqua>%xp%</aqua><dark_gray>/</dark_gray><gray>%xp_needed%</gray> <dark_gray>|</dark_gray> %progress%%"
@@ -65,6 +81,8 @@ usage-addxp: "<prefix><gray>用法：/plevel addxp <玩家> <数量>"
 usage-setlevel: "<prefix><gray>用法：/plevel setlevel <玩家> <等级>"
 usage-setxp: "<prefix><gray>用法：/plevel setxp <玩家> <数量>"
 usage-reset: "<prefix><gray>用法：/plevel reset <玩家>"
+usage-worldlevel: "<prefix><gray>用法：/plevel worldlevel [set <等级> | recalc]"
+usage-worldlevel-set: "<prefix><gray>用法：/plevel worldlevel set <等级>"
 
 # ---------- 属性查看 /plevel stats ----------
 # 是一个列表，每一行都会单独发出去，可以自由增删
@@ -86,9 +104,12 @@ help:
   - "<yellow>/plevel info <gray>[玩家] <dark_gray>- <gray>查看等级与经验"
   - "<yellow>/plevel stats <gray>[玩家] <dark_gray>- <gray>查看等级带来的属性加成"
   - "<yellow>/plevel top <gray>[数量] <dark_gray>- <gray>等级排行榜"
+  - "<yellow>/plevel worldlevel <gray>[set|recalc] <dark_gray>- <gray>世界等级与野外怪物等级"
 help-admin:
   - "<yellow>/plevel addxp <gray><玩家> <数量> <dark_gray>- <gray>增加经验（离线玩家也可用）"
   - "<yellow>/plevel setlevel <gray><玩家> <等级> <dark_gray>- <gray>设置等级"
   - "<yellow>/plevel setxp <gray><玩家> <数量> <dark_gray>- <gray>设置当前等级经验"
   - "<yellow>/plevel reset <gray><玩家> <dark_gray>- <gray>重置等级数据"
+  - "<yellow>/plevel worldlevel set <gray><等级> <dark_gray>- <gray>强制设置世界等级"
+  - "<yellow>/plevel worldlevel recalc <dark_gray>- <gray>按在线玩家立即重算世界等级"
   - "<yellow>/plevel reload <dark_gray>- <gray>重载配置"

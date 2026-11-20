@@ -83,7 +83,8 @@ public final class YamlStorage implements Storage {
 
     @Override
     public List<TopEntry> top(int limit) throws Exception {
-        File[] files = folder.listFiles((dir, n) -> n.endsWith(".yml"));
+        // 下划线开头的是元数据文件（_meta.yml），不是玩家档案
+        File[] files = folder.listFiles((dir, n) -> n.endsWith(".yml") && !n.startsWith("_"));
         if (files == null || files.length == 0) {
             return List.of();
         }
@@ -99,6 +100,28 @@ public final class YamlStorage implements Storage {
         all.sort(Comparator.comparingInt(TopEntry::level).reversed()
                 .thenComparing(Comparator.comparingLong(TopEntry::totalXp).reversed()));
         return all.size() > limit ? all.subList(0, limit) : all;
+    }
+
+    private File metaFile() {
+        return new File(folder, "_meta.yml");
+    }
+
+    @Override
+    public String meta(String key) throws Exception {
+        File f = metaFile();
+        return f.isFile() ? YamlConfiguration.loadConfiguration(f).getString(key) : null;
+    }
+
+    @Override
+    public void meta(String key, String value) throws Exception {
+        File f = metaFile();
+        YamlConfiguration y = f.isFile()
+                ? YamlConfiguration.loadConfiguration(f)
+                : new YamlConfiguration();
+        y.set(key, value);
+        File tmp = new File(folder, "_meta.yml.tmp");
+        y.save(tmp);
+        move(tmp, f);
     }
 
     @Override

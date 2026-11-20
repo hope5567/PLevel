@@ -245,6 +245,64 @@ public final class DataStore {
         }
     }
 
+    /**
+     * 读一条全局元数据。走 IO 线程。
+     *
+     * 只有世界等级这类服务器级状态会用到，调用频率在「每几分钟一次」的量级，
+     * 所以直接等结果而不是做异步回调。
+     */
+    public String meta(String key) {
+        if (Thread.currentThread() == ioThread) {
+            return metaNow(key);
+        }
+        try {
+            return io.submit(() -> metaNow(key)).get(SAVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception e) {
+            log.log(Level.WARNING, "读取元数据失败: " + key, e);
+            return null;
+        }
+    }
+
+    private String metaNow(String key) {
+        try {
+            return storage.meta(key);
+        } catch (Exception e) {
+            log.log(Level.WARNING, "读取元数据失败: " + key, e);
+            return null;
+        }
+    }
+
+    /**
+     * 写一条全局元数据，写完才返回。
+     *
+     * 世界等级提升必须当场落地：如果只排进队列，紧接着关服就会丢，
+     * 下次开服世界等级回退，玩家会看到怪物突然变弱。
+     */
+    public void meta(String key, String value) {
+        if (Thread.currentThread() == ioThread) {
+            metaNow(key, value);
+            return;
+        }
+        try {
+            io.submit(() -> metaNow(key, value)).get(SAVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.log(Level.WARNING, "写入元数据失败: " + key, e);
+        }
+    }
+
+    private void metaNow(String key, String value) {
+        try {
+            storage.meta(key, value);
+        } catch (Exception e) {
+            log.log(Level.WARNING, "写入元数据失败: " + key, e);
+        }
+    }
+
     /** 把 YAML 数据整体导入另一个后端（用于切换存储类型）。返回导入条数。 */
     public int migrateFrom(Storage source, List<UUID> uuids) {
         if (Thread.currentThread() == ioThread) {

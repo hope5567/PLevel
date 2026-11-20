@@ -18,9 +18,11 @@ import cn.vos.plevel.listener.ActivityListener;
 import cn.vos.plevel.listener.CombatListener;
 import cn.vos.plevel.listener.ConnectionListener;
 import cn.vos.plevel.listener.GatherListener;
+import cn.vos.plevel.mob.MobLeveler;
 import cn.vos.plevel.mob.MobXpResolver;
 import cn.vos.plevel.papi.PLevelExpansion;
 import cn.vos.plevel.util.Msg;
+import cn.vos.plevel.world.WorldLevelManager;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
@@ -50,8 +52,11 @@ public final class PLevelPlugin extends JavaPlugin {
     private AuthGate authGate;
     private ActivityListener activity;
     private AntiFarmGuard guard;
+    private WorldLevelManager worldLevel;
+    private MobLeveler mobLeveler;
     private PLevelExpansion expansion;
     private BukkitTask flushTask;
+    private BukkitTask worldLevelTask;
 
     @Override
     public void onEnable() {
@@ -77,13 +82,18 @@ public final class PLevelPlugin extends JavaPlugin {
         guard = new AntiFarmGuard();
         resolver = new MobXpResolver(this, settings, getLogger());
 
+        // 世界等级要先于怪物定级器构建：定级器每次生成都要读它的当前值
+        worldLevel = new WorldLevelManager(store, levels, msg, getLogger(), settings.worldLevel);
+        mobLeveler = new MobLeveler(this, levels, worldLevel);
+
         getServer().getPluginManager().registerEvents(activity, this);
+        getServer().getPluginManager().registerEvents(mobLeveler, this);
         getServer().getPluginManager().registerEvents(
                 new GatherListener(levels, authGate), this);
         getServer().getPluginManager().registerEvents(
                 new ConnectionListener(this, levels, attributes, store, guard, bar), this);
         getServer().getPluginManager().registerEvents(
-                new CombatListener(levels, resolver, guard, authGate, activity), this);
+                new CombatListener(levels, resolver, guard, authGate, activity, mobLeveler), this);
 
         PluginCommand command = getCommand("plevel");
         if (command != null) {
@@ -97,6 +107,14 @@ public final class PLevelPlugin extends JavaPlugin {
         long interval = Math.max(5, settings.flushIntervalSeconds) * 20L;
         flushTask = getServer().getScheduler().runTaskTimer(this, () -> store.flushAll(), interval, interval);
 
+        // 世界等级按在线玩家等级统计定期重算。首次延迟 10 秒，给玩家进服的时间，
+        // 否则刚开服在线人数为 0，统计样本不足会一直卡在初始值
+        if (settings.worldLevel.enabled) {
+            long recalcInterval = Math.max(30, settings.worldLevel.recalcSeconds) * 20L;
+            worldLevelTask = getServer().getScheduler().runTaskTimer(this,
+                    () -> worldLevel.recalc(), 200L, recalcInterval);
+        }
+
         // 热重载场景：此时可能已有玩家在线，补一次属性
         getServer().getScheduler().runTaskLater(this, () -> levels.reapplyAllOnline(), 20L);
 
@@ -105,7 +123,11 @@ public final class PLevelPlugin extends JavaPlugin {
         getLogger().info("PLevel 已启用 | 存储 " + storage.describe()
                 + " | 等级上限 " + settings.maxLevel
                 + " | 属性加成 " + (settings.attrEnabled ? "开启" : "关闭")
-                + " | 击杀经验 " + (settings.killXpEnabled ? "开启" : "关闭"));
+                + " | 击杀经验 " + (settings.killXpEnabled ? "开启" : "关闭")
+                + " | 世界等级 " + (settings.worldLevel.enabled
+                        ? worldLevel.level() + "（怪物 " + worldLevel.mobMinLevel()
+                                + "~" + worldLevel.mobMaxLevel() + " 级）"
+                        : "关闭"));
     }
 
     @Override
@@ -113,6 +135,10 @@ public final class PLevelPlugin extends JavaPlugin {
         if (flushTask != null) {
             flushTask.cancel();
             flushTask = null;
+        }
+        if (worldLevelTask != null) {
+            worldLevelTask.cancel();
+            worldLevelTask = null;
         }
         if (bar != null) {
             bar.hideAll();
@@ -186,7 +212,7 @@ public final class PLevelPlugin extends JavaPlugin {
         }
         try {
             // getDescription() 在 leaf-api 26.3 已废弃，改用 PluginMeta
-            expansion = new PLevelExpansion(levels, getPluginMeta().getVersion());
+            expansion = new PLevelExpansion(levels, worldLevel, getPluginMeta().getVersion());
             if (expansion.register()) {
                 getLogger().info("已注册 PAPI 变量 %plevel_*%");
             } else {
@@ -208,16 +234,37 @@ public final class PLevelPlugin extends JavaPlugin {
             this.settings = fresh;
             levels.settings(fresh);
             resolver.settings(fresh);
+            worldLevel.settings(fresh.worldLevel);
             msg.texts(loadTexts());
             // 先摘掉旧进度条，再按新配置重算重建，避免样式/开关改动后残留旧条
             bar.hideAll();
+
+            // 上限调低时先把世界等级压回范围，再按新刻度重算一次
+            worldLevel.clampToMax();
+            worldLevel.recalc();
+            restartWorldLevelTask(fresh);
+
             levels.reapplyAllOnline();
-            getLogger().info("配置已重载");
+            getLogger().info("配置已重载 | 世界等级 " + worldLevel.level());
             return true;
         } catch (Throwable t) {
             getLogger().log(Level.SEVERE, "重载配置失败，保留原配置", t);
             return false;
         }
+    }
+
+    /** 重载后按新的重算间隔重建定时任务；开关关掉时只取消、不重建。 */
+    private void restartWorldLevelTask(Settings s) {
+        if (worldLevelTask != null) {
+            worldLevelTask.cancel();
+            worldLevelTask = null;
+        }
+        if (!s.worldLevel.enabled) {
+            return;
+        }
+        long recalcInterval = Math.max(30, s.worldLevel.recalcSeconds) * 20L;
+        worldLevelTask = getServer().getScheduler().runTaskTimer(this,
+                () -> worldLevel.recalc(), recalcInterval, recalcInterval);
     }
 
     public Settings settings() {
@@ -226,6 +273,14 @@ public final class PLevelPlugin extends JavaPlugin {
 
     public LevelManager levelManager() {
         return levels;
+    }
+
+    public WorldLevelManager worldLevel() {
+        return worldLevel;
+    }
+
+    public MobLeveler mobLeveler() {
+        return mobLeveler;
     }
 
     public AttributeManager attributeManager() {

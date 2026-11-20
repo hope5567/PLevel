@@ -2,7 +2,10 @@ package cn.vos.plevel.api;
 
 import cn.vos.plevel.PLevelPlugin;
 import cn.vos.plevel.data.PlayerData;
+import cn.vos.plevel.mob.MobLeveler;
+import cn.vos.plevel.world.WorldLevelManager;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.UUID;
@@ -115,5 +118,49 @@ public final class PLevelApi {
         if (ready() && player != null) {
             plugin.levelManager().setLevel(player, level);
         }
+    }
+
+    /**
+     * 当前世界等级。世界等级功能未开启时返回 0。
+     *
+     * 世界等级是整个服务器一份的刻度，与具体玩家无关，所以不带参数。
+     */
+    public static int worldLevel() {
+        if (!ready()) {
+            return 0;
+        }
+        WorldLevelManager world = plugin.worldLevel();
+        return world == null ? 0 : world.level();
+    }
+
+    /** 当前世界等级下的怪物等级下限。 */
+    public static int mobMinLevel() {
+        if (!ready()) {
+            return 0;
+        }
+        WorldLevelManager world = plugin.worldLevel();
+        return world == null ? 0 : world.mobMinLevel();
+    }
+
+    /** 当前世界等级下的怪物等级上限。 */
+    public static int mobMaxLevel() {
+        if (!ready()) {
+            return 0;
+        }
+        WorldLevelManager world = plugin.worldLevel();
+        return world == null ? 0 : world.mobMaxLevel();
+    }
+
+    /**
+     * 读实体身上的怪物等级。没定过级（村民、被跳过的自定义怪）返回 0。
+     *
+     * 等级在生成时写进实体 PDC，所以对已加载的实体随时可读，不需要额外查询。
+     */
+    public static int mobLevel(Entity entity) {
+        if (!ready() || entity == null) {
+            return 0;
+        }
+        MobLeveler leveler = plugin.mobLeveler();
+        return leveler == null ? 0 : leveler.levelOf(entity);
     }
 }
