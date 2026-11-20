@@ -1,11 +1,11 @@
 package cn.vos.plevel.listener;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -54,8 +54,12 @@ public final class ActivityListener implements Listener {
         }
     }
 
+    /**
+     * 用 Paper 的 AsyncChatEvent 而不是已弃用的 AsyncPlayerChatEvent。
+     * 服务端开启原生聊天事件后，旧事件不再触发，聊天就漏记活跃度了。
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onChat(AsyncPlayerChatEvent event) {
+    public void onChat(AsyncChatEvent event) {
         lastActive.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
     }
 

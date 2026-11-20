@@ -5,6 +5,8 @@ import cn.vos.plevel.data.PlayerData;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+import java.util.UUID;
+
 /**
  * 对外静态门面。给任务系统、活动脚本等直接调用，不必走命令。
  *
@@ -26,7 +28,20 @@ public final class PLevelApi {
         return plugin != null && plugin.isEnabled();
     }
 
+    /**
+     * 只读缓存的等级。缓存未命中时直接返回初始等级，不做磁盘查询 ——
+     * 适合 TAB、计分板这类高频调用。
+     *
+     * @deprecated 与 {@link #levelOf(OfflinePlayer)} 仅一字之差但语义相反，
+     *             极易拿错。请改用 {@link #cachedLevel(OfflinePlayer)}。
+     */
+    @Deprecated
     public static int level(OfflinePlayer player) {
+        return cachedLevel(player);
+    }
+
+    /** 只读缓存的等级，未命中返回初始等级。语义见方法名，不会碰磁盘。 */
+    public static int cachedLevel(OfflinePlayer player) {
         if (!ready() || player == null) {
             return 0;
         }
@@ -50,11 +65,50 @@ public final class PLevelApi {
         return data == null ? 0L : data.totalXp();
     }
 
+    /**
+     * 给在线玩家加经验。玩家不在线返回 false —— 离线补发请用 {@link #addXpOffline}。
+     */
     public static boolean addXp(Player player, long amount, String source) {
         if (!ready() || player == null) {
             return false;
         }
-        return plugin.levelManager().addXp(player, amount, source);
+        return plugin.levelManager().addXp(player, amount, source) > 0L;
+    }
+
+    /**
+     * 离线补发经验。玩家若恰好在线，会自动转到在线路径（照常触发事件、刷属性）。
+     *
+     * 离线时只落数据并发一行日志，不触发 {@code PLevelXpGainEvent} ——
+     * 事件契约要求真实在线玩家，离线伪造对象会打崩订阅方。
+     *
+     * @return 实际发放的经验量，0 表示没发（满级或数量非法）
+     */
+    public static long addXpOffline(OfflinePlayer player, long amount, String source) {
+        if (!ready() || player == null) {
+            return 0L;
+        }
+        return plugin.levelManager().grantOffline(player.getUniqueId(), player.getName(), amount, source);
+    }
+
+    /** 按 UUID 离线补发，适合只有 UUID 没有 OfflinePlayer 的场景。 */
+    public static long addXpOffline(UUID uuid, String name, long amount, String source) {
+        if (!ready() || uuid == null) {
+            return 0L;
+        }
+        return plugin.levelManager().grantOffline(uuid, name, amount, source);
+    }
+
+    /**
+     * 查询等级，离线也准确。
+     *
+     * 与 {@link #level(OfflinePlayer)} 的区别：本方法在缓存未命中时会同步读一次盘，
+     * 适合命令、后台任务；高频场景用 {@code level()}，它只读缓存。
+     */
+    public static int levelOf(OfflinePlayer player) {
+        if (!ready() || player == null) {
+            return 0;
+        }
+        return plugin.levelManager().loadLevelOffline(player.getUniqueId(), player.getName());
     }
 
     public static void setLevel(Player player, int level) {

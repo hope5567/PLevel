@@ -45,9 +45,6 @@ public final class YamlStorage implements Storage {
                 y.getLong("xp", 0L),
                 y.getLong("total-xp", 0L)
         );
-        for (String key : y.getStringList("unlocks")) {
-            d.addUnlock(key);
-        }
         d.clean();
         return d;
     }
@@ -59,7 +56,6 @@ public final class YamlStorage implements Storage {
         y.set("level", data.level());
         y.set("xp", data.xp());
         y.set("total-xp", data.totalXp());
-        y.set("unlocks", new ArrayList<>(data.unlocks()));
         y.set("updated-at", System.currentTimeMillis());
 
         File target = fileOf(data.uuid());

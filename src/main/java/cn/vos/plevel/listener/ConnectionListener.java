@@ -1,9 +1,10 @@
 package cn.vos.plevel.listener;
 
 import cn.vos.plevel.attr.AttributeManager;
-import cn.vos.plevel.auth.AuthGate;
+import cn.vos.plevel.config.Settings;
 import cn.vos.plevel.data.DataStore;
 import cn.vos.plevel.data.PlayerData;
+import cn.vos.plevel.hud.LevelBar;
 import cn.vos.plevel.level.AntiFarmGuard;
 import cn.vos.plevel.level.LevelManager;
 import org.bukkit.entity.Player;
@@ -28,17 +29,17 @@ public final class ConnectionListener implements Listener {
     private final LevelManager levels;
     private final AttributeManager attributes;
     private final DataStore store;
-    private final AuthGate authGate;
     private final AntiFarmGuard guard;
+    private final LevelBar bar;
 
     public ConnectionListener(JavaPlugin plugin, LevelManager levels, AttributeManager attributes,
-                              DataStore store, AuthGate authGate, AntiFarmGuard guard) {
+                              DataStore store, AntiFarmGuard guard, LevelBar bar) {
         this.plugin = plugin;
         this.levels = levels;
         this.attributes = attributes;
         this.store = store;
-        this.authGate = authGate;
         this.guard = guard;
+        this.bar = bar;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -51,15 +52,20 @@ public final class ConnectionListener implements Listener {
             if (!player.isOnline()) {
                 return;
             }
-            attributes.apply(player, level, levels.settings());
+            Settings settings = levels.settings();
+            attributes.apply(player, level, settings);
+            PlayerData current = store.peek(player.getUniqueId());
+            if (current != null) {
+                bar.show(player, current, settings);
+            }
         }, 2L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        bar.hide(player);
         store.evict(player.getUniqueId());
-        authGate.forget(player.getUniqueId());
         guard.clearPlayer(player.getUniqueId());
     }
 

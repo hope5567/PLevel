@@ -17,6 +17,8 @@
 #    %total_xp%    累计总经验
 #    %player%      玩家名
 #    %amount%      经验数量
+#    %source%      经验来源原始标识（如 kill:ZOMBIE）
+#    %source_label% 经验来源中文名（击杀 / 挖矿 / 钓鱼 / 命令）
 #    %health%      生命加成
 #    %attack%      攻击加成
 #    %health_total%  当前生命上限
@@ -31,11 +33,22 @@ name: "冒险家等级"
 # 前缀。绿色方括号包住名称
 prefix: "<green>[%name%]</green> "
 
+# ---------- 经验与升级 ----------
+# 拿到经验时的即时提示（config.yml 的 feedback.xp-gain 控制开关与通道）
+# 动作条通道下建议保持单行、简短
+xp-gain: "<gray>+<aqua>%amount%</aqua> <gray>经验</gray> <dark_gray>(%source_label%)</dark_gray>"
+
+# ---------- 进度条 ----------
+# config.yml 的 hud.bossbar 控制开关与样式。满级时改用 bossbar-max
+bossbar: "<green>%name% <yellow>Lv.%level%</yellow> <dark_gray>|</dark_gray> <aqua>%progress%%</aqua> <dark_gray>(</dark_gray><gray>%xp%<dark_gray>/</dark_gray>%xp_needed%</gray><dark_gray>)</dark_gray>"
+bossbar-max: "<green>%name% <yellow>Lv.%level%</yellow> <dark_gray>|</dark_gray> <gold>已满级"
+
 # ---------- 命令反馈 ----------
 info: "<prefix><white>等级 <yellow>%level%</yellow><dark_gray>/</dark_gray><gray>%max_level%</gray> <dark_gray>|</dark_gray> 经验 <aqua>%xp%</aqua><dark_gray>/</dark_gray><gray>%xp_needed%</gray> <dark_gray>|</dark_gray> %progress%%"
 level-up: "<prefix><gold>升级！</gold> <yellow>Lv.%level%</yellow> <dark_gray>(</dark_gray><red>+%health% 生命</red> <dark_gray>/</dark_gray> <red>+%attack% 攻击</red><dark_gray>)</dark_gray>"
 xp-added: "<prefix><green>已为 <yellow>%player%</yellow> 增加 <aqua>%amount%</aqua> 经验"
 level-set: "<prefix><green>已将 <yellow>%player%</yellow> 的等级设为 <aqua>%level%</aqua>"
+xp-set: "<prefix><green>已将 <yellow>%player%</yellow> 的当前经验设为 <aqua>%xp%</aqua> <dark_gray>(</dark_gray><gray>结算后 <yellow>Lv.%level%</yellow></gray><dark_gray>)</dark_gray>"
 reset-done: "<prefix><green>已重置 <yellow>%player%</yellow> 的等级数据"
 reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
 
@@ -43,7 +56,6 @@ reloaded: "<prefix><green>配置已重载，在线玩家属性已重算"
 no-permission: "<prefix><red>你没有权限执行该命令"
 unknown-player: "<prefix><red>找不到玩家 <yellow>%player%</yellow>"
 bad-number: "<prefix><red>数值不合法：<yellow>%input%</yellow>"
-player-only: "<prefix><red>该命令只能由玩家执行"
 max-level: "<prefix><gray>已经满级了"
 
 # ---------- 用法提示 ----------
@@ -75,7 +87,7 @@ help:
   - "<yellow>/plevel stats <gray>[玩家] <dark_gray>- <gray>查看等级带来的属性加成"
   - "<yellow>/plevel top <gray>[数量] <dark_gray>- <gray>等级排行榜"
 help-admin:
-  - "<yellow>/plevel addxp <gray><玩家> <数量> <dark_gray>- <gray>增加经验"
+  - "<yellow>/plevel addxp <gray><玩家> <数量> <dark_gray>- <gray>增加经验（离线玩家也可用）"
   - "<yellow>/plevel setlevel <gray><玩家> <等级> <dark_gray>- <gray>设置等级"
   - "<yellow>/plevel setxp <gray><玩家> <数量> <dark_gray>- <gray>设置当前等级经验"
   - "<yellow>/plevel reset <gray><玩家> <dark_gray>- <gray>重置等级数据"

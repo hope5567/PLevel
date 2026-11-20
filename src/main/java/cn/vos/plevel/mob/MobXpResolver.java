@@ -1,7 +1,7 @@
 package cn.vos.plevel.mob;
 
 import cn.vos.plevel.config.Settings;
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -118,9 +118,10 @@ public final class MobXpResolver {
         }
 
         if (s.nameMatchEnabled) {
-            String name = entity.getCustomName();
-            if (name != null) {
-                String plain = ChatColor.stripColor(name);
+            // getCustomName() 与 ChatColor 在 26.3 已废弃，改读 Adventure 组件再取纯文本
+            var custom = entity.customName();
+            if (custom != null) {
+                String plain = PlainTextComponentSerializer.plainText().serialize(custom);
                 Long value = s.nameXp.get(plain);
                 if (value != null) {
                     return value;

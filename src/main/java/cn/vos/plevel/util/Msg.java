@@ -4,6 +4,7 @@ import cn.vos.plevel.config.Texts;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 
 /**
  * 消息渲染。统一走 MiniMessage，避免调用 sendMessage(String) 触发
@@ -72,5 +73,24 @@ public final class Msg {
         for (String line : texts.getList(key)) {
             send(to, line, pairs);
         }
+    }
+
+    /**
+     * 往动作条推一条。动作条是覆盖式显示，连续的短提示会自然替换而不是堆叠，
+     * 适合「+5 经验」这类高频反馈。
+     */
+    public void actionBar(CommandSender to, String raw, Object... pairs) {
+        if (!(to instanceof Player player) || raw == null || raw.isEmpty()) {
+            return;
+        }
+        player.sendActionBar(render(raw, pairs));
+    }
+
+    /** 按 messages.yml 的键推动作条。 */
+    public void actionBarKey(CommandSender to, String key, Object... pairs) {
+        if (texts == null) {
+            return;
+        }
+        actionBar(to, texts.get(key), pairs);
     }
 }

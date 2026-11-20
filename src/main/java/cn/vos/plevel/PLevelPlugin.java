@@ -10,11 +10,14 @@ import cn.vos.plevel.data.DataStore;
 import cn.vos.plevel.data.SqliteStorage;
 import cn.vos.plevel.data.Storage;
 import cn.vos.plevel.data.YamlStorage;
+import cn.vos.plevel.feedback.XpFeedback;
+import cn.vos.plevel.hud.LevelBar;
 import cn.vos.plevel.level.AntiFarmGuard;
 import cn.vos.plevel.level.LevelManager;
 import cn.vos.plevel.listener.ActivityListener;
 import cn.vos.plevel.listener.CombatListener;
 import cn.vos.plevel.listener.ConnectionListener;
+import cn.vos.plevel.listener.GatherListener;
 import cn.vos.plevel.mob.MobXpResolver;
 import cn.vos.plevel.papi.PLevelExpansion;
 import cn.vos.plevel.util.Msg;
@@ -37,6 +40,8 @@ public final class PLevelPlugin extends JavaPlugin {
 
     private Settings settings;
     private Msg msg;
+    private XpFeedback feedback;
+    private LevelBar bar;
     private Storage storage;
     private DataStore store;
     private AttributeManager attributes;
@@ -54,6 +59,8 @@ public final class PLevelPlugin extends JavaPlugin {
 
         settings = Settings.load(getConfig(), getLogger());
         msg = new Msg(loadTexts());
+        feedback = new XpFeedback(msg);
+        bar = new LevelBar(msg);
         attributes = new AttributeManager(this);
 
         storage = createStorage();
@@ -64,7 +71,7 @@ public final class PLevelPlugin extends JavaPlugin {
         }
 
         store = new DataStore(storage, settings.startLevel, getLogger());
-        levels = new LevelManager(this, store, attributes, msg, settings);
+        levels = new LevelManager(this, store, attributes, msg, feedback, bar, settings);
         authGate = new AuthGate(getLogger());
         activity = new ActivityListener();
         guard = new AntiFarmGuard();
@@ -72,7 +79,9 @@ public final class PLevelPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(activity, this);
         getServer().getPluginManager().registerEvents(
-                new ConnectionListener(this, levels, attributes, store, authGate, guard), this);
+                new GatherListener(levels, authGate), this);
+        getServer().getPluginManager().registerEvents(
+                new ConnectionListener(this, levels, attributes, store, guard, bar), this);
         getServer().getPluginManager().registerEvents(
                 new CombatListener(levels, resolver, guard, authGate, activity), this);
 
@@ -104,6 +113,9 @@ public final class PLevelPlugin extends JavaPlugin {
         if (flushTask != null) {
             flushTask.cancel();
             flushTask = null;
+        }
+        if (bar != null) {
+            bar.hideAll();
         }
         if (attributes != null) {
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -173,7 +185,8 @@ public final class PLevelPlugin extends JavaPlugin {
             return;
         }
         try {
-            expansion = new PLevelExpansion(levels, getDescription().getVersion());
+            // getDescription() 在 leaf-api 26.3 已废弃，改用 PluginMeta
+            expansion = new PLevelExpansion(levels, getPluginMeta().getVersion());
             if (expansion.register()) {
                 getLogger().info("已注册 PAPI 变量 %plevel_*%");
             } else {
@@ -196,6 +209,8 @@ public final class PLevelPlugin extends JavaPlugin {
             levels.settings(fresh);
             resolver.settings(fresh);
             msg.texts(loadTexts());
+            // 先摘掉旧进度条，再按新配置重算重建，避免样式/开关改动后残留旧条
+            bar.hideAll();
             levels.reapplyAllOnline();
             getLogger().info("配置已重载");
             return true;

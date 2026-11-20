@@ -184,6 +184,83 @@ anti-farm:
   require-authenticated: true
 
 # ------------------------------------------------------------
+#  经验反馈
+#  拿到经验时的即时提示。升级时不发这条 —— 升级播报本身已经够醒目，
+#  两条同时出现会互相淹没。文案在 messages.yml 的 xp-gain
+# ------------------------------------------------------------
+feedback:
+  xp-gain:
+    enabled: true
+    # actionbar = 动作条（推荐，覆盖式显示，连杀不刷屏）
+    # chat      = 聊天栏
+    # off       = 关闭
+    channel: actionbar
+
+# ------------------------------------------------------------
+#  进度条（BossBar）
+#  进服即显示当前等级进度，加经验/升级/重载时刷新，不逐 tick 轮询
+#  文案在 messages.yml 的 bossbar / bossbar-max
+# ------------------------------------------------------------
+hud:
+  bossbar:
+    enabled: true
+    # 颜色：PINK BLUE RED GREEN YELLOW PURPLE WHITE
+    color: GREEN
+    # 样式：PROGRESS NOTCHED_6 NOTCHED_10 NOTCHED_12 NOTCHED_20
+    style: PROGRESS
+
+# ------------------------------------------------------------
+#  采集经验
+#  只认下表列出的方块 / 物品，未列出的一律按 default-xp（默认 0 = 不给）
+#  玩家自己放置再挖掉的方块自动不给经验，不需要额外配置
+# ------------------------------------------------------------
+experience-sources:
+  mining:
+    enabled: true
+    # 表里没列出的方块给多少
+    default-xp: 0
+    # 放置记录的有效期（秒）。自己放的方块在这个时长内挖掉不给经验；
+    # 超过之后记录被清理，与自然方块无从区分，挖掉会重新给经验
+    placed-block-window-seconds: 1800
+    blocks:
+      COAL_ORE: 2
+      DEEPSLATE_COAL_ORE: 2
+      IRON_ORE: 4
+      DEEPSLATE_IRON_ORE: 4
+      COPPER_ORE: 3
+      DEEPSLATE_COPPER_ORE: 3
+      GOLD_ORE: 6
+      DEEPSLATE_GOLD_ORE: 6
+      REDSTONE_ORE: 5
+      DEEPSLATE_REDSTONE_ORE: 5
+      LAPIS_ORE: 8
+      DEEPSLATE_LAPIS_ORE: 8
+      DIAMOND_ORE: 15
+      DEEPSLATE_DIAMOND_ORE: 15
+      EMERALD_ORE: 20
+      DEEPSLATE_EMERALD_ORE: 20
+      NETHER_QUARTZ_ORE: 4
+      NETHER_GOLD_ORE: 5
+      ANCIENT_DEBRIS: 30
+
+  fishing:
+    enabled: true
+    # 每次钓上东西的基础经验
+    base-xp: 8
+    # 钓到特定物品的额外加成（在原版钓鱼宝藏表范围内的物品）
+    items:
+      COD: 0
+      SALMON: 2
+      TROPICAL_FISH: 5
+      PUFFERFISH: 5
+      NAUTILUS_SHELL: 40
+      NAME_TAG: 40
+      SADDLE: 40
+      BOW: 40
+      FISHING_ROD: 40
+      ENCHANTED_BOOK: 60
+
+# ------------------------------------------------------------
 #  存储
 #  等级数据全局单份，键只有 UUID，不含世界维度
 # ------------------------------------------------------------

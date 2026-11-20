@@ -5,9 +5,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Method;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
@@ -16,6 +13,9 @@ import java.util.logging.Logger;
  * 用反射而不是编译期依赖，这样 AuthMe 被移除或版本变动时插件不会因为
  * NoClassDefFoundError 起不来。任何异常都倾向于放行（返回 true），
  * 宁可少拦一次，也不要因为登录校验把正常玩家挡在经验之外。
+ *
+ * 只保留「查询」这一条路径：isAuthenticated 是个纯读方法，AuthMe 自己维护
+ * 在线状态，本地再缓存一份标记反而容易和真实状态脱节。
  */
 public final class AuthGate {
 
@@ -23,7 +23,6 @@ public final class AuthGate {
     private final Logger log;
     private Object apiInstance;
     private Method isAuthenticated;
-    private final Set<UUID> confirmed = ConcurrentHashMap.newKeySet();
 
     public AuthGate(Logger log) {
         this.log = log;
@@ -56,20 +55,8 @@ public final class AuthGate {
         return available;
     }
 
-    /** 收到 AuthMe 登录事件时标记，跳过后续反射开销。 */
-    public void markAuthenticated(UUID uuid) {
-        confirmed.add(uuid);
-    }
-
-    public void forget(UUID uuid) {
-        confirmed.remove(uuid);
-    }
-
     public boolean isAuthenticated(Player player) {
         if (!available) {
-            return true;
-        }
-        if (confirmed.contains(player.getUniqueId())) {
             return true;
         }
         try {
@@ -78,9 +65,5 @@ public final class AuthGate {
         } catch (Throwable t) {
             return true;
         }
-    }
-
-    public void clear() {
-        confirmed.clear();
     }
 }

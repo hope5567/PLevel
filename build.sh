@@ -30,8 +30,18 @@ CP="$CP;$LIB/net/kyori/adventure-key/5.2.0/adventure-key-5.2.0.jar"
 CP="$CP;$LIB/net/kyori/adventure-text-minimessage/5.2.0/adventure-text-minimessage-5.2.0.jar"
 CP="$CP;$LIB/net/kyori/adventure-text-serializer-legacy/5.2.0/adventure-text-serializer-legacy-5.2.0.jar"
 CP="$CP;$LIB/net/kyori/adventure-text-serializer-gson/5.2.0/adventure-text-serializer-gson-5.2.0.jar"
+CP="$CP;$LIB/net/kyori/adventure-text-serializer-plain/5.2.0/adventure-text-serializer-plain-5.2.0.jar"
 CP="$CP;$LIB/net/kyori/examination-api/1.3.0/examination-api-1.3.0.jar"
 CP="$CP;$LIB/org/xerial/sqlite-jdbc/3.46.0.0/sqlite-jdbc-3.46.0.0.jar"
+
+# Material 的 getItemAttributes() 签名里带 com.google.common.collect.Multimap，
+# 只要源码引用了 Material，javac 就必须能读到 guava，否则报「找不到 Multimap」
+GUAVA=$(find "$LIB/com/google/guava/guava" -name 'guava-*.jar' 2>/dev/null | sort | tail -1)
+if [ -n "$GUAVA" ]; then
+  CP="$CP;$GUAVA"
+else
+  echo "警告：未找到 guava，引用 Material 的源码会编译失败" >&2
+fi
 
 # @NotNull / @Nullable 注解（仅编译期需要，运行时不加载）
 ANN=$(find "$LIB/org/jetbrains/annotations" -name 'annotations-*.jar' 2>/dev/null | sort | tail -1)

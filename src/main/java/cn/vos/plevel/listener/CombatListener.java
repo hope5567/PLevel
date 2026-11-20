@@ -55,8 +55,9 @@ public final class CombatListener implements Listener {
             return;
         }
 
-        if (levels.addXp(killer, xp, "kill:" + victim.getType().name())) {
-            guard.recordXp(killer, xp, now);
+        long granted = levels.addXp(killer, xp, "kill:" + victim.getType().name());
+        if (granted > 0) {
+            guard.commit(killer, victim, granted, now, settings);
         }
     }
 }

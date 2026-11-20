@@ -36,6 +36,9 @@ public final class SqliteStorage implements Storage {
         try (Statement st = conn.createStatement()) {
             st.execute("PRAGMA journal_mode = WAL");
             st.execute("PRAGMA synchronous = NORMAL");
+            // 本插件的写入已收敛到单条 IO 线程，这层超时是给外部工具
+            // （备份脚本、sqlite3 命令行）同时打开同一个库时留的退路
+            st.execute("PRAGMA busy_timeout = 5000");
             st.execute("""
                     CREATE TABLE IF NOT EXISTS plevel_players (
                       uuid       TEXT PRIMARY KEY,
@@ -44,14 +47,6 @@ public final class SqliteStorage implements Storage {
                       xp         INTEGER NOT NULL DEFAULT 0,
                       total_xp   INTEGER NOT NULL DEFAULT 0,
                       updated_at INTEGER NOT NULL
-                    )
-                    """);
-            st.execute("""
-                    CREATE TABLE IF NOT EXISTS plevel_unlocks (
-                      uuid       TEXT NOT NULL,
-                      unlock_key TEXT NOT NULL,
-                      granted_at INTEGER NOT NULL,
-                      PRIMARY KEY (uuid, unlock_key)
                     )
                     """);
             st.execute("""
@@ -80,21 +75,8 @@ public final class SqliteStorage implements Storage {
                         rs.getLong("xp"),
                         rs.getLong("total_xp")
                 );
-                loadUnlocks(uuid, d);
                 d.clean();
                 return d;
-            }
-        }
-    }
-
-    private void loadUnlocks(UUID uuid, PlayerData d) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT unlock_key FROM plevel_unlocks WHERE uuid = ?")) {
-            ps.setString(1, uuid.toString());
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    d.unlocks().add(rs.getString(1));
-                }
             }
         }
     }
@@ -121,18 +103,6 @@ public final class SqliteStorage implements Storage {
                 ps.setLong(5, data.totalXp());
                 ps.setLong(6, System.currentTimeMillis());
                 ps.executeUpdate();
-            }
-            // 解锁记录与等级同事务提交，避免「升级成功但解锁没落库」
-            for (String key : data.unlocks()) {
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT OR IGNORE INTO plevel_unlocks (uuid, unlock_key, granted_at)
-                        VALUES (?, ?, ?)
-                        """)) {
-                    ps.setString(1, data.uuid().toString());
-                    ps.setString(2, key);
-                    ps.setLong(3, System.currentTimeMillis());
-                    ps.executeUpdate();
-                }
             }
             conn.commit();
         } catch (SQLException e) {

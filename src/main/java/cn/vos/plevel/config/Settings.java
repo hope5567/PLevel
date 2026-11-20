@@ -1,5 +1,6 @@
 package cn.vos.plevel.config;
 
+import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.EntityType;
@@ -49,7 +50,6 @@ public final class Settings {
     public final String pdcXpKey;
     public final String pdcMobIdKey;
     public final boolean craftEngineEnabled;
-    public final String craftEnginePrefix;
     public final boolean mythicMobsEnabled;
     public final String mythicMobsPrefix;
     public final boolean nameMatchEnabled;
@@ -64,6 +64,25 @@ public final class Settings {
     public final int afkSeconds;
     public final boolean requireAuthenticated;
 
+    // 反馈
+    public final boolean xpFeedbackEnabled;
+    /** actionbar | chat | off，已在解析阶段归一化。 */
+    public final String xpFeedbackChannel;
+
+    // HUD
+    public final boolean bossBarEnabled;
+    public final String bossBarColor;
+    public final String bossBarStyle;
+
+    // 采集经验
+    public final boolean miningXpEnabled;
+    public final long miningDefaultXp;
+    public final int miningDedupeSeconds;
+    public final Map<Material, Long> miningXp;
+    public final boolean fishingXpEnabled;
+    public final long fishingBaseXp;
+    public final Map<Material, Long> fishingItemXp;
+
     // 存储
     public final String storageType;
     public final String sqliteFile;
@@ -71,8 +90,6 @@ public final class Settings {
     public final String yamlFolder;
     public final int flushIntervalSeconds;
     public final boolean saveOnQuit;
-
-    public final Map<String, String> messages;
 
     private Settings(Builder b) {
         this.startLevel = b.startLevel;
@@ -96,7 +113,6 @@ public final class Settings {
         this.pdcXpKey = b.pdcXpKey;
         this.pdcMobIdKey = b.pdcMobIdKey;
         this.craftEngineEnabled = b.craftEngineEnabled;
-        this.craftEnginePrefix = b.craftEnginePrefix;
         this.mythicMobsEnabled = b.mythicMobsEnabled;
         this.mythicMobsPrefix = b.mythicMobsPrefix;
         this.nameMatchEnabled = b.nameMatchEnabled;
@@ -108,13 +124,24 @@ public final class Settings {
         this.sameMobMaxKills = b.sameMobMaxKills;
         this.afkSeconds = b.afkSeconds;
         this.requireAuthenticated = b.requireAuthenticated;
+        this.xpFeedbackEnabled = b.xpFeedbackEnabled;
+        this.xpFeedbackChannel = b.xpFeedbackChannel;
+        this.bossBarEnabled = b.bossBarEnabled;
+        this.bossBarColor = b.bossBarColor;
+        this.bossBarStyle = b.bossBarStyle;
+        this.miningXpEnabled = b.miningXpEnabled;
+        this.miningDefaultXp = b.miningDefaultXp;
+        this.miningDedupeSeconds = b.miningDedupeSeconds;
+        this.miningXp = Collections.unmodifiableMap(b.miningXp);
+        this.fishingXpEnabled = b.fishingXpEnabled;
+        this.fishingBaseXp = b.fishingBaseXp;
+        this.fishingItemXp = Collections.unmodifiableMap(b.fishingItemXp);
         this.storageType = b.storageType;
         this.sqliteFile = b.sqliteFile;
         this.fallbackToYaml = b.fallbackToYaml;
         this.yamlFolder = b.yamlFolder;
         this.flushIntervalSeconds = b.flushIntervalSeconds;
         this.saveOnQuit = b.saveOnQuit;
-        this.messages = Collections.unmodifiableMap(b.messages);
     }
 
     /** 某等级的生命加成总量（绝对值，不是增量）。 */
@@ -134,10 +161,6 @@ public final class Settings {
             return 0;
         }
         return Math.min(clamp, raw);
-    }
-
-    public String message(String key) {
-        return messages.getOrDefault(key, "");
     }
 
     /** 从 FileConfiguration 构建。任何非法值都退回安全默认，不抛异常中断插件启用。 */
@@ -191,7 +214,6 @@ public final class Settings {
         b.pdcXpKey = c.getString("kill-xp.pdc.xp-key", "xp");
         b.pdcMobIdKey = c.getString("kill-xp.pdc.mob-id-key", "mob-id");
         b.craftEngineEnabled = c.getBoolean("kill-xp.craftengine.enabled", true);
-        b.craftEnginePrefix = c.getString("kill-xp.craftengine.prefix", "ce:");
         b.mythicMobsEnabled = c.getBoolean("kill-xp.mythicmobs.enabled", true);
         b.mythicMobsPrefix = c.getString("kill-xp.mythicmobs.prefix", "mm:");
         b.nameMatchEnabled = c.getBoolean("kill-xp.name-match.enabled", false);
@@ -216,6 +238,28 @@ public final class Settings {
         b.afkSeconds = Math.max(0, c.getInt("anti-farm.afk-seconds", 180));
         b.requireAuthenticated = c.getBoolean("anti-farm.require-authenticated", true);
 
+        b.xpFeedbackEnabled = c.getBoolean("feedback.xp-gain.enabled", true);
+        b.xpFeedbackChannel = normalizeChannel(c.getString("feedback.xp-gain.channel", "actionbar"), log);
+
+        b.bossBarEnabled = c.getBoolean("hud.bossbar.enabled", true);
+        b.bossBarColor = c.getString("hud.bossbar.color", "GREEN");
+        b.bossBarStyle = c.getString("hud.bossbar.style", "PROGRESS");
+
+        b.miningXpEnabled = c.getBoolean("experience-sources.mining.enabled", true);
+        b.miningDefaultXp = Math.max(0L, c.getLong("experience-sources.mining.default-xp", 0L));
+        b.miningDedupeSeconds = Math.max(0, c.getInt("experience-sources.mining.placed-block-window-seconds", 1800));
+        ConfigurationSection miningSec = c.getConfigurationSection("experience-sources.mining.blocks");
+        if (miningSec != null) {
+            loadMaterialTable(miningSec, b.miningXp, log, "experience-sources.mining.blocks");
+        }
+
+        b.fishingXpEnabled = c.getBoolean("experience-sources.fishing.enabled", true);
+        b.fishingBaseXp = Math.max(0L, c.getLong("experience-sources.fishing.base-xp", 8L));
+        ConfigurationSection fishSec = c.getConfigurationSection("experience-sources.fishing.items");
+        if (fishSec != null) {
+            loadMaterialTable(fishSec, b.fishingItemXp, log, "experience-sources.fishing.items");
+        }
+
         String type = c.getString("storage.type", "sqlite");
         b.storageType = "yaml".equalsIgnoreCase(type) ? "yaml" : "sqlite";
         b.sqliteFile = c.getString("storage.sqlite.file", "plevel.db");
@@ -223,13 +267,6 @@ public final class Settings {
         b.yamlFolder = c.getString("storage.yaml.folder", "data");
         b.flushIntervalSeconds = Math.max(5, c.getInt("storage.flush-interval-seconds", 30));
         b.saveOnQuit = c.getBoolean("storage.save-on-quit", true);
-
-        ConfigurationSection msgSec = c.getConfigurationSection("messages");
-        if (msgSec != null) {
-            for (String key : msgSec.getKeys(false)) {
-                b.messages.put(key, msgSec.getString(key, ""));
-            }
-        }
 
         return new Settings(b);
     }
@@ -243,8 +280,21 @@ public final class Settings {
         }
     }
 
-    private static XpCurve loadCurve(FileConfiguration c, Logger log) {
-        XpCurve.Mode mode = parseMode(c.getString("xp-curve.mode", "formula"), log);
+    /** 反馈通道归一化。写错了不报错，退回默认动作条并提示一句。 */
+    private static String normalizeChannel(String raw, Logger log) {
+        String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        return switch (value) {
+            case "chat" -> "chat";
+            case "off", "none", "disabled", "false" -> "off";
+            case "actionbar", "action-bar", "bar" -> "actionbar";
+            default -> {
+                log.warning("feedback.xp-gain.channel 不认识：" + raw + "，回退到 actionbar");
+                yield "actionbar";
+            }
+        };
+    }
+
+    private static XpCurve loadCurve(FileConfiguration c, Logger log) {        XpCurve.Mode mode = parseMode(c.getString("xp-curve.mode", "formula"), log);
 
         String fallbackRaw = c.getString("xp-curve.fallback-formula",
                 c.getString("xp-curve.formula", "60 * level"));
@@ -312,8 +362,20 @@ public final class Settings {
         }
     }
 
-    private static void loadCustomTable(FileConfiguration c, Logger log, Builder b) {
-        ConfigurationSection sec = c.getConfigurationSection("kill-xp.custom");
+    /** 方块 / 物品经验表。键是 Material 名，大小写不敏感，认不出的跳过并提示。 */
+    private static void loadMaterialTable(ConfigurationSection sec, Map<Material, Long> out,
+                                          Logger log, String what) {
+        for (String key : sec.getKeys(false)) {
+            try {
+                Material material = Material.valueOf(key.toUpperCase(Locale.ROOT));
+                out.put(material, Math.max(0L, sec.getLong(key, 0L)));
+            } catch (IllegalArgumentException e) {
+                log.warning(what + " 中存在未知的 Material 名，已忽略: " + key);
+            }
+        }
+    }
+
+    private static void loadCustomTable(FileConfiguration c, Logger log, Builder b) {        ConfigurationSection sec = c.getConfigurationSection("kill-xp.custom");
         if (sec == null) {
             return;
         }
@@ -353,7 +415,6 @@ public final class Settings {
         String pdcXpKey = "xp";
         String pdcMobIdKey = "mob-id";
         boolean craftEngineEnabled = true;
-        String craftEnginePrefix = "ce:";
         boolean mythicMobsEnabled = true;
         String mythicMobsPrefix = "mm:";
         boolean nameMatchEnabled = false;
@@ -365,12 +426,23 @@ public final class Settings {
         int sameMobMaxKills = 40;
         int afkSeconds = 180;
         boolean requireAuthenticated = true;
+        boolean xpFeedbackEnabled = true;
+        String xpFeedbackChannel = "actionbar";
+        boolean bossBarEnabled = true;
+        String bossBarColor = "GREEN";
+        String bossBarStyle = "PROGRESS";
+        boolean miningXpEnabled = true;
+        long miningDefaultXp = 0L;
+        int miningDedupeSeconds = 1800;
+        final Map<Material, Long> miningXp = new EnumMap<>(Material.class);
+        boolean fishingXpEnabled = true;
+        long fishingBaseXp = 8L;
+        final Map<Material, Long> fishingItemXp = new EnumMap<>(Material.class);
         String storageType = "sqlite";
         String sqliteFile = "plevel.db";
         boolean fallbackToYaml = true;
         String yamlFolder = "data";
         int flushIntervalSeconds = 30;
         boolean saveOnQuit = true;
-        final Map<String, String> messages = new LinkedHashMap<>();
     }
 }

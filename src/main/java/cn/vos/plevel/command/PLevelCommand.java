@@ -12,6 +12,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -152,14 +153,33 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
             msg.sendKey(sender, "usage-addxp");
             return;
         }
-        Player target = Bukkit.getPlayerExact(args[1]);
-        if (target == null) {
-            msg.sendKey(sender, "unknown-player", "player", args[1]);
+        long amount = Long.parseLong(args[2].trim());
+        if (amount <= 0) {
+            msg.sendKey(sender, "bad-number", "input", args[2]);
             return;
         }
-        long amount = Long.parseLong(args[2].trim());
-        levels.addXp(target, amount, "command");
-        msg.sendKey(sender, "xp-added", "player", target.getName(), "amount", amount);
+        Player target = Bukkit.getPlayerExact(args[1]);
+        long granted;
+        String targetName;
+        if (target != null) {
+            granted = levels.addXp(target, amount, "command");
+            targetName = target.getName();
+        } else {
+            // 离线补发：只认服务器已经缓存过的玩家，避免在主线程触发一次 UUID 网络查询
+            OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(args[1]);
+            if (offline == null) {
+                msg.sendKey(sender, "unknown-player", "player", args[1]);
+                return;
+            }
+            granted = levels.grantOffline(offline.getUniqueId(), offline.getName(), amount, "command");
+            targetName = offline.getName() == null ? args[1] : offline.getName();
+        }
+        if (granted <= 0) {
+            // 满级或被其他插件的事件拦下，此时不该再报「已增加」
+            msg.sendKey(sender, "max-level");
+            return;
+        }
+        msg.sendKey(sender, "xp-added", "player", targetName, "amount", granted);
     }
 
     private void setLevel(CommandSender sender, String[] args) {
@@ -195,8 +215,18 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
             msg.sendKey(sender, "unknown-player", "player", args[1]);
             return;
         }
-        levels.setXp(target, Long.parseLong(args[2].trim()));
-        msg.sendKey(sender, "level-set", "player", target.getName(), "level", levels.levelOf(target));
+        long xp = Long.parseLong(args[2].trim());
+        if (xp < 0) {
+            msg.sendKey(sender, "bad-number", "input", args[2]);
+            return;
+        }
+        levels.setXp(target, xp);
+        // 填超了会连环升级，所以回读一次真实等级一并告知，不能复用 level-set
+        // —— 那条文案说的是「等级已设为 X」，而这里改的其实是经验
+        msg.sendKey(sender, "xp-set",
+                "player", target.getName(),
+                "xp", xp,
+                "level", levels.levelOf(target));
     }
 
     private void reset(CommandSender sender, String[] args) {
