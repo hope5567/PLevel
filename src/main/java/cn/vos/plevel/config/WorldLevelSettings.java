@@ -13,9 +13,12 @@ import java.util.logging.Logger;
  * 世界等级是「整个服务器一份」的难度刻度，对应原神里随冒险等阶提升的世界等级：
  * 玩家整体越强，世界等级越高，野外怪物的等级区间也越高。
  *
- * 等级映射用**阈值表**而不是除法。原神的表不是等距的 ——
- * 20 级到 WL1、25 级 WL2、30 级 WL3，每档相差 5 级且起点是 20，
- * 拿「玩家等级 ÷ 每档级数」去算会把 20 级错算成 WL4。
+ * 等级映射用**阈值表**而不是除法。原神的表不是等距的，本服又改成每 10 级一档，
+ * 两种都不能用「玩家等级 ÷ 每档级数」去算 —— 除法算不出「0 级也算第一档」，
+ * 也处理不了第一档门槛与档距不一致的情况。
+ *
+ * 世界等级的编号从 {@code base} 起：base=1 时第一档叫 WL1，base=0 时叫 WL0。
+ * 小宝的服按 1 编号，原神按 0 编号，靠这个开关切换，不用改代码。
  *
  * 它是单调的 —— 默认只升不降。玩家数量波动不该让已经打惯的怪突然变弱，
  * 那会让上次费力清掉的营地变得毫无意义。
@@ -26,17 +29,19 @@ public final class WorldLevelSettings {
 
     public enum Source { MEDIAN, AVERAGE, MAX }
 
-    /** 原神原表：索引即世界等级，值是达到该等级所需的最低冒险等级。 */
+    /** 默认表：每 10 级一档，铺满 0~100。索引 0 对应 base 那一档。 */
     private static final List<Integer> DEFAULT_THRESHOLDS =
-            List.of(0, 20, 25, 30, 35, 40, 45, 50);
+            List.of(0, 10, 20, 30, 40, 50, 60, 70, 80, 90);
 
     public final boolean enabled;
     public final Mode mode;
     public final int manualLevel;
     public final Source source;
-    /** 每个世界等级的最低玩家等级门槛，索引就是世界等级。 */
+    /** 世界等级起始编号：1 表示第一档叫 WL1，0 表示 WL0。 */
+    public final int base;
+    /** 每档的最低玩家等级门槛，索引 0 对应 base 那一档。 */
     public final List<Integer> thresholds;
-    /** 世界等级上限，等于阈值表长度减一。 */
+    /** 世界等级上限，等于 base + 表长 - 1。 */
     public final int max;
     public final boolean allowDowngrade;
     public final int recalcSeconds;
@@ -44,22 +49,23 @@ public final class WorldLevelSettings {
     public final int minSamples;
 
     private WorldLevelSettings(boolean enabled, Mode mode, int manualLevel, Source source,
-                               List<Integer> thresholds, boolean allowDowngrade,
+                               int base, List<Integer> thresholds, boolean allowDowngrade,
                                int recalcSeconds, int minSamples) {
         this.enabled = enabled;
         this.mode = mode;
         this.manualLevel = manualLevel;
         this.source = source;
+        this.base = Math.max(0, base);
         this.thresholds = List.copyOf(thresholds);
-        this.max = Math.max(0, thresholds.size() - 1);
+        this.max = this.base + Math.max(0, thresholds.size() - 1);
         this.allowDowngrade = allowDowngrade;
         this.recalcSeconds = recalcSeconds;
         this.minSamples = minSamples;
     }
 
     public static WorldLevelSettings disabled() {
-        return new WorldLevelSettings(false, Mode.AUTO, 0, Source.MEDIAN,
-                DEFAULT_THRESHOLDS, false, 300, 1);
+        return new WorldLevelSettings(false, Mode.AUTO, 1, Source.MEDIAN,
+                1, DEFAULT_THRESHOLDS, false, 300, 1);
     }
 
     public static WorldLevelSettings load(FileConfiguration c, Logger log) {
@@ -67,10 +73,11 @@ public final class WorldLevelSettings {
         Mode mode = parseMode(c.getString("world-level.mode", "auto"), log);
         Source source = parseSource(c.getString("world-level.source", "median"), log);
 
+        int base = Math.max(0, c.getInt("world-level.base", 1));
         List<Integer> thresholds = readThresholds(c, log);
 
-        int manual = Math.max(0, c.getInt("world-level.manual-level", 0));
-        int maxTier = thresholds.size() - 1;
+        int maxTier = base + thresholds.size() - 1;
+        int manual = Math.max(base, c.getInt("world-level.manual-level", base));
         if (manual > maxTier) {
             log.warning("world-level.manual-level(" + manual + ") 超过阈值表上限(" + maxTier + ")，将按上限处理");
             manual = maxTier;
@@ -80,7 +87,7 @@ public final class WorldLevelSettings {
         int recalc = Math.max(30, c.getInt("world-level.recalc-interval-seconds", 300));
         int minSamples = Math.max(1, c.getInt("world-level.min-samples", 1));
 
-        return new WorldLevelSettings(enabled, mode, manual, source, thresholds,
+        return new WorldLevelSettings(enabled, mode, manual, source, base, thresholds,
                 downgrade, recalc, minSamples);
     }
 
@@ -101,7 +108,7 @@ public final class WorldLevelSettings {
         }
 
         if (raw.get(0) != 0) {
-            log.warning("world-level.thresholds 第一项应为 0（世界等级 0 无门槛），已修正");
+            log.warning("world-level.thresholds 第一项应为 0（第一档无门槛），已修正");
             raw.set(0, 0);
         }
         for (int i = 1; i < raw.size(); i++) {
@@ -132,35 +139,35 @@ public final class WorldLevelSettings {
     }
 
     /**
-     * 由玩家等级查表得到世界等级：取「门槛不超过该等级」的最高一档。
+     * 由玩家等级查表得到世界等级：取「门槛不超过该等级」的最高一档，再加上 base。
      *
-     * 例（默认表）：19 级 → WL0，20 级 → WL1，24 级 → WL1，25 级 → WL2。
+     * 例（默认表、base=1）：0~9 级 → WL1，10~19 级 → WL2，20~29 级 → WL3。
      */
     public int tierOf(double playerLevel) {
-        int tier = 0;
+        int index = 0;
         for (int i = 0; i < thresholds.size(); i++) {
             if (playerLevel >= thresholds.get(i)) {
-                tier = i;
+                index = i;
             } else {
                 break;
             }
         }
-        return Math.min(tier, max);
+        return Math.min(base + index, max);
     }
 
     /**
      * 在给定的玩家等级上限下，实际能到达的最高世界等级。
      *
-     * 用于启动时提醒：阈值表最高写到 50 级、而玩家上限只有 20 时，
-     * WL2 以上永远到不了，配了也是摆设。
+     * 用于启动时提醒：阈值表铺到 90 级、而玩家上限只有 30 时，
+     * WL5 以上永远到不了，配了也是摆设。
      */
     public int reachableMax(int playerMaxLevel) {
-        int best = 0;
+        int index = 0;
         for (int i = 0; i < thresholds.size(); i++) {
             if (thresholds.get(i) <= playerMaxLevel) {
-                best = i;
+                index = i;
             }
         }
-        return best;
+        return Math.min(base + index, max);
     }
 }

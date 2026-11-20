@@ -8,7 +8,8 @@ settings:
   # 等级区间：start-level ~ max-level
   start-level: 1
   # 满级等级。想拉长养成线改这里即可，经验公式会自动适配，不需要动其他配置
-  max-level: 20
+  # 当前开放到 30 级；世界等级表按 100 级铺满，以后要放开就直接调这个数字
+  max-level: 30
   # 升级时溢出的经验是否带入下一级（false = 归零）
   carry-over: true
   # 满级后是否继续累计 total-xp（用于排行榜统计）
@@ -92,16 +93,16 @@ world-level:
   # manual = 只用下面的 manual-level，不自动计算
   mode: auto
   # mode=manual 时使用的固定世界等级
-  manual-level: 0
+  manual-level: 1
   # auto 模式的统计口径：median（中位数，推荐）| average（平均）| max（最高）
   # 用中位数，是为了不让一两个高等级玩家把整个服务器的难度拉上去
   source: median
-  # 世界等级门槛表：索引就是世界等级，值是达到该档所需的最低玩家等级。
-  # 照原神原表：20 级到 WL1、25 级 WL2、30 级 WL3……50 级 WL7。
-  # 列表长度决定上限（8 项 = WL0~WL7），不需要另外配 max。
-  # 注意：settings.max-level 必须不小于表里最后一个数字，否则后面的档位永远到不了；
-  #       想让 WL7 真正可用，把 settings.max-level 至少提到 50
-  thresholds: [0, 20, 25, 30, 35, 40, 45, 50]
+  # 世界等级起始编号：1 = 第一档叫 WL1，0 = 原神那种从 WL0 起步
+  base: 1
+  # 等级门槛表：索引 0 对应 base 那一档，值是达到该档所需的最低玩家等级。
+  # 每 10 级一档：Lv0-9 → WL1，Lv10-19 → WL2，Lv20-29 → WL3 …… Lv90-99 → WL10
+  # 表长决定档位上限，与 settings.max-level（玩家能升到几级）是两件独立的事
+  thresholds: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
   # 是否允许自动下调（默认 false，只升不降）
   # 关掉更符合「世界等级是阶段性成果」的直觉；管理员仍可用 set 强制下调
   allow-downgrade: false

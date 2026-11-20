@@ -49,16 +49,17 @@ public final class WorldLevelManager {
         this.level = loadPersisted();
     }
 
-    /** 从 meta 读回上次的世界等级。读到脏数据就退回 0，不让一个坏值卡住整个系统。 */
+    /** 从 meta 读回上次的世界等级。读到脏数据就退回起始档，不让一个坏值卡住整个系统。 */
     private int loadPersisted() {
         String raw = store.meta(META_KEY);
         if (raw == null || raw.isBlank()) {
-            return Math.max(0, settings.manualLevel);
+            return clamp(settings.manualLevel);
         }
         try {
             int parsed = Integer.parseInt(raw.trim());
-            if (parsed < 0) {
-                return 0;
+            if (parsed < settings.base) {
+                // 旧存档可能是 WL0 起步的编号，按当前 base 抬回合法范围
+                return settings.base;
             }
             if (parsed > settings.max) {
                 log.warning("存档世界等级(" + parsed + ") 超过当前配置上限(" + settings.max + ")，已按上限处理");
@@ -66,9 +67,13 @@ public final class WorldLevelManager {
             }
             return parsed;
         } catch (NumberFormatException e) {
-            log.warning("存档世界等级不是整数（" + raw + "），按 0 处理");
-            return 0;
+            log.warning("存档世界等级不是整数（" + raw + "），按起始档处理");
+            return settings.base;
         }
+    }
+
+    private int clamp(int value) {
+        return Math.max(settings.base, Math.min(settings.max, value));
     }
 
     public void settings(WorldLevelSettings settings) {
@@ -133,7 +138,7 @@ public final class WorldLevelManager {
      * 就是要能把刻度调回去（换周目、赛季重置、误调后回滚）。
      */
     public int force(int target) {
-        int clamped = Math.max(0, Math.min(settings.max, target));
+        int clamped = Math.max(settings.base, Math.min(settings.max, target));
         apply(clamped, true);
         return level;
     }
