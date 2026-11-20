@@ -302,7 +302,9 @@ public final class PLevelCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             msg.sendList(sender, "world-level",
                     "level", world.level(),
-                    "max", world.settings().max,
+                    // 显示「当前玩家等级上限下能到几档」，而不是表长；
+                    // 表写到 WL7 但玩家上限只有 20 时，显示 7 会误导
+                    "max", world.settings().reachableMax(levels.settings().maxLevel),
                     "mob_min", world.mobMinLevel(),
                     "mob_max", world.mobMaxLevel());
             return;

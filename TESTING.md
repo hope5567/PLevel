@@ -161,7 +161,14 @@
 ### 查看刻度
 
 41. `/plv worldlevel`
-    预期：显示「世界等级 0/4」和「野外怪物等级区间 1 ~ 8」
+    预期：显示「世界等级 1/1」和「野外怪物等级区间 5 ~ 18」
+    （玩家上限 20 时最高只能到 WL1；把 `settings.max-level` 提到 50 后会变成 x/7）
+
+41-1. 在控制台执行 `plv setlevel <你> 19`，再 `plv worldlevel recalc`
+    预期：19 级不到门槛，世界等级不提升
+
+41-2. 再执行 `plv setlevel <你> 20`，再 `plv worldlevel recalc`
+    预期：世界等级从 0 提升到 1，聊天栏有广播
 
 42. `/plv worldlevel set 4`
     预期：提示已设为 4，区间变成 17 ~ 48

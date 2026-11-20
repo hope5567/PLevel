@@ -121,12 +121,25 @@ public final class PLevelPlugin extends JavaPlugin {
 
         PLevelApi.init(this);
 
+        // 阈值表写得比玩家等级上限还高时，后面的档位永远到不了，提前说清楚
+        var wl = settings.worldLevel;
+        if (wl.enabled && !wl.thresholds.isEmpty()) {
+            int highest = wl.thresholds.get(wl.thresholds.size() - 1);
+            int reachable = wl.reachableMax(settings.maxLevel);
+            if (reachable < wl.max) {
+                getLogger().warning("world-level.thresholds 最高门槛(" + highest
+                        + ") 高于 settings.max-level(" + settings.maxLevel
+                        + ")，世界等级实际只能到 " + reachable + "/" + wl.max
+                        + "；要让 WL" + (reachable + 1) + " 以上生效，请提高 settings.max-level");
+            }
+        }
+
         getLogger().info("PLevel 已启用 | 存储 " + storage.describe()
                 + " | 等级上限 " + settings.maxLevel
                 + " | 属性加成 " + (settings.attrEnabled ? "开启" : "关闭")
                 + " | 击杀经验 " + (settings.killXpEnabled ? "开启" : "关闭")
                 + " | 世界等级 " + (settings.worldLevel.enabled
-                        ? worldLevel.level() + "/" + settings.worldLevel.max
+                        ? worldLevel.level() + "/" + settings.worldLevel.reachableMax(settings.maxLevel)
                         : "关闭（按 0 计算）")
                 + " | 怪物等级 " + (settings.mobLevel.enabled
                         ? worldLevel.mobMinLevel() + "~" + worldLevel.mobMaxLevel() + " 级"
