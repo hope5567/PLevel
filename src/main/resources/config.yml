@@ -123,11 +123,20 @@ mob-level:
   min-formula: "1 + 4 * world_level"
   max-formula: "8 + 10 * world_level"
   # 跳过已有自定义名的实体（MythicMobs / CraftEngine / 副本 Boss）
-  # 它们的属性与名字由各自系统管理，核心不去覆盖
-  skip-custom-named: true
+  # 默认 false：原版怪必须能定级，否则只要有插件给怪设了名字，整套功能就等于关闭。
+  # 如果服务器用 MM / CE 管理自定义怪的属性，把它们改回 true，避免核心覆盖它们的数值
+  skip-custom-named: false
   # 这些生成原因不定级（默认空 = 全部定级，包括刷怪笼）
   # 注意：这里只影响等级与属性，经验是否发放仍由 anti-farm.ignore-spawn-reasons 决定
   skip-spawn-reasons: []
+
+  # 区块加载时给还没定级的怪补一次（移植自 LevelledMobs 的 ChunkLoadListener）
+  # 服务器重启、玩家走向旧区域时，老怪也能拿到等级
+  level-on-chunk-load: true
+  # 每 tick 最多补几只，防止传送进密集区域时卡服
+  chunk-load-batch: 32
+  # 玩家攻击时兜底补定级，覆盖绕过生成事件的怪（不会给它回血）
+  level-on-damage: true
 
   # 头顶等级牌
   nametag:

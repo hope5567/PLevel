@@ -94,6 +94,7 @@ public final class PLevelPlugin extends JavaPlugin {
                 new ConnectionListener(this, levels, attributes, store, guard, bar), this);
         getServer().getPluginManager().registerEvents(
                 new CombatListener(levels, resolver, guard, authGate, activity, mobLeveler), this);
+        mobLeveler.start();
 
         PluginCommand command = getCommand("plevel");
         if (command != null) {
@@ -129,7 +130,10 @@ public final class PLevelPlugin extends JavaPlugin {
                         : "关闭（按 0 计算）")
                 + " | 怪物等级 " + (settings.mobLevel.enabled
                         ? worldLevel.mobMinLevel() + "~" + worldLevel.mobMaxLevel() + " 级"
-                                + (settings.mobLevel.debug ? "（debug 开）" : "")
+                                + " | 跳过自定义名=" + settings.mobLevel.skipCustomNamed
+                                + " | 区块补正=" + settings.mobLevel.levelOnChunkLoad
+                                + " | 攻击补正=" + settings.mobLevel.levelOnDamage
+                                + (settings.mobLevel.debug ? " | debug=on" : "")
                         : "关闭"));
     }
 
@@ -145,6 +149,9 @@ public final class PLevelPlugin extends JavaPlugin {
         }
         if (bar != null) {
             bar.hideAll();
+        }
+        if (mobLeveler != null) {
+            mobLeveler.stop();
         }
         if (attributes != null) {
             for (Player p : Bukkit.getOnlinePlayers()) {

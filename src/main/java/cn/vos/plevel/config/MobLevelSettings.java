@@ -47,13 +47,20 @@ public final class MobLevelSettings {
     public final double xpMaxMultiplier;
     /** 打开后每次生成都往控制台写一行判定过程，排查「为什么这只怪没等级」用。 */
     public final boolean debug;
+    /** 区块加载时给还没定级的怪补一次（移植自 LevelledMobs 的 ChunkLoadListener）。 */
+    public final boolean levelOnChunkLoad;
+    /** 玩家攻击时兜底补定级，覆盖那些绕过生成事件的怪。 */
+    public final boolean levelOnDamage;
+    /** 区块加载补定级每 tick 最多处理几只，防止传送时一次涌入上千实体卡服。 */
+    public final int chunkLoadBatch;
 
     private MobLevelSettings(boolean enabled, Expression minFormula, Expression maxFormula,
                              boolean skipCustomNamed, Set<CreatureSpawnEvent.SpawnReason> skipSpawnReasons,
                              boolean nametagEnabled, String nametagFormat, boolean nametagAlwaysShow,
                              Scaling maxHealth, Scaling attackDamage, Scaling armor,
                              boolean xpScaling, double xpPerLevel, double xpMaxMultiplier,
-                             boolean debug) {
+                             boolean debug, boolean levelOnChunkLoad, boolean levelOnDamage,
+                             int chunkLoadBatch) {
         this.enabled = enabled;
         this.minFormula = minFormula;
         this.maxFormula = maxFormula;
@@ -69,6 +76,9 @@ public final class MobLevelSettings {
         this.xpPerLevel = xpPerLevel;
         this.xpMaxMultiplier = xpMaxMultiplier;
         this.debug = debug;
+        this.levelOnChunkLoad = levelOnChunkLoad;
+        this.levelOnDamage = levelOnDamage;
+        this.chunkLoadBatch = chunkLoadBatch;
     }
 
     public static MobLevelSettings disabled() {
@@ -78,7 +88,7 @@ public final class MobLevelSettings {
                 true, Set.of(),
                 false, "<gray>Lv.%level%</gray>", false,
                 new Scaling("off", 0, 1), new Scaling("off", 0, 1), new Scaling("off", 0, 1),
-                false, 0, 1, false);
+                false, 0, 1, false, false, false, 32);
     }
 
     public static MobLevelSettings load(FileConfiguration c, Logger log) {
@@ -89,7 +99,9 @@ public final class MobLevelSettings {
         Expression max = parseFormula(c.getString("mob-level.max-formula", "8 + 10 * world_level"),
                 "8 + 10 * world_level", "mob-level.max-formula", log);
 
-        boolean skipCustomNamed = c.getBoolean("mob-level.skip-custom-named", true);
+        // 默认 false：原版怪必须能定级。装了 MythicMobs / CraftEngine 这类
+        // 自带命名与属性体系的插件时，建议在配置里改回 true
+        boolean skipCustomNamed = c.getBoolean("mob-level.skip-custom-named", false);
         Set<CreatureSpawnEvent.SpawnReason> skipReasons = EnumSet.noneOf(CreatureSpawnEvent.SpawnReason.class);
         for (String raw : c.getStringList("mob-level.skip-spawn-reasons")) {
             try {
@@ -113,9 +125,13 @@ public final class MobLevelSettings {
         double xpMax = Math.max(1.0, c.getDouble("mob-level.xp-scaling.max-multiplier", 5.0));
 
         boolean debug = c.getBoolean("mob-level.debug", false);
+        boolean chunkLoad = c.getBoolean("mob-level.level-on-chunk-load", true);
+        boolean onDamage = c.getBoolean("mob-level.level-on-damage", true);
+        int batch = Math.max(1, Math.min(256, c.getInt("mob-level.chunk-load-batch", 32)));
 
         return new MobLevelSettings(enabled, min, max, skipCustomNamed, skipReasons,
-                nametag, format, alwaysShow, hp, atk, armor, xpScaling, xpPerLevel, xpMax, debug);
+                nametag, format, alwaysShow, hp, atk, armor, xpScaling, xpPerLevel, xpMax,
+                debug, chunkLoad, onDamage, batch);
     }
 
     private static Scaling loadScaling(FileConfiguration c, String path, double defPerLevel, double defMax) {

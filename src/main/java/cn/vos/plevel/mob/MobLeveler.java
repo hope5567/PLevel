@@ -8,6 +8,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -22,22 +23,32 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Locale;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.Logger;
 
 /**
- * 怪物定级：生成瞬间按世界等级给一个等级，并把属性、命名牌一起定下来。
+ * 怪物定级：按世界等级给怪物一个等级，并把属性、命名牌一起定下来。
  *
- * 监听 {@link EntitySpawnEvent} 而不是 {@link CreatureSpawnEvent}：
- * 前者是后者的父事件，覆盖面更全（LevelledMobs 也是这么做的）。
- * 生成原因只在确实是 CreatureSpawnEvent 时才能取到，取不到按 CUSTOM 处理。
+ * 三条入口，覆盖「漏网」的怪（后两条移植自 LevelledMobs 的
+ * EntitySpawnListener 与 ChunkLoadListener）：
+ * <ol>
+ *   <li>生成事件 —— 新刷出来的怪，主力路径</li>
+ *   <li>区块加载 —— 服务器重启、玩家走过去时被加载的旧怪</li>
+ *   <li>被攻击 —— 前两条都漏掉时的最后兜底</li>
+ * </ol>
+ * 三条路都靠 PDC 里的等级标记去重，因此一只怪只会被定级一次。
  *
- * 等级写进 PDC，一生只定一次 —— 不被「玩家靠近时重新调级」影响，
- * 也不会存档重载后属性再叠一遍。
+ * 等级写进 PDC 而不是每次现算，是为了让同一只怪在任何玩家眼里强度一致，
+ * 也不会因为区块反复加载而让属性越叠越高。
  *
  * 属性用 {@code getDefaultValue()} 取实体类型的原版基础值再乘算。
  * 不能用 {@code getBaseValue()}：那可能已被其他插件改过，拿来当基数会越乘越离谱；
@@ -48,11 +59,16 @@ public final class MobLeveler implements Listener {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
+    /** 区块加载补定级的待办队列上限，防止传送时把内存撑爆。 */
+    private static final int PENDING_LIMIT = 4096;
+
     private final Plugin plugin;
     private final LevelManager levels;
     private final WorldLevelManager world;
     private final Logger log;
     private final NamespacedKey keyLevel;
+    private final Queue<LivingEntity> pendingChunk = new ConcurrentLinkedQueue<>();
+    private BukkitTask drainTask;
 
     public MobLeveler(Plugin plugin, LevelManager levels, WorldLevelManager world, Logger log) {
         this.plugin = plugin;
@@ -66,10 +82,25 @@ public final class MobLeveler implements Listener {
         return keyLevel;
     }
 
+    /** 启动每 tick 一次的补定级消费任务。 */
+    public void start() {
+        stop();
+        drainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::drainChunkQueue, 1L, 1L);
+    }
+
+    public void stop() {
+        if (drainTask != null) {
+            drainTask.cancel();
+            drainTask = null;
+        }
+        pendingChunk.clear();
+    }
+
+    // ---------------- 入口一：生成 ----------------
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSpawn(EntitySpawnEvent event) {
-        Settings s = levels.settings();
-        MobLevelSettings cfg = s.mobLevel;
+        MobLevelSettings cfg = levels.settings().mobLevel;
         if (!cfg.enabled) {
             return;
         }
@@ -81,15 +112,90 @@ public final class MobLeveler implements Listener {
                 ? cse.getSpawnReason()
                 : CreatureSpawnEvent.SpawnReason.CUSTOM;
 
-        // 已定过级的实体不再处理（插件重载、区块反复加载等场景）
-        if (entity.getPersistentDataContainer().has(keyLevel, PersistentDataType.INTEGER)) {
+        if (hasLevel(entity) || !eligible(entity, reason, cfg)) {
             return;
         }
-        if (!eligible(entity, reason, cfg)) {
-            return;
-        }
+        apply(entity, cfg.rollLevel(world.level()), cfg, reason, true);
+    }
 
-        apply(entity, cfg.rollLevel(world.level()), cfg, reason);
+    // ---------------- 入口二：区块加载 ----------------
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChunkLoad(ChunkLoadEvent event) {
+        MobLevelSettings cfg = levels.settings().mobLevel;
+        if (!cfg.enabled || !cfg.levelOnChunkLoad) {
+            return;
+        }
+        // 新生成的地形里实体还没刷出来，交给生成事件
+        if (event.isNewChunk()) {
+            return;
+        }
+        if (pendingChunk.size() >= PENDING_LIMIT) {
+            return;
+        }
+        for (Entity entity : event.getChunk().getEntities()) {
+            if (entity instanceof LivingEntity living && !hasLevel(living)) {
+                pendingChunk.offer(living);
+            }
+        }
+    }
+
+    /**
+     * 每 tick 只处理固定数量，避免玩家传送进密集区域时一次性遍历上千实体。
+     * 队列里已经定过级、或已经不存在的实体会被直接丢弃。
+     */
+    private void drainChunkQueue() {
+        if (pendingChunk.isEmpty()) {
+            return;
+        }
+        MobLevelSettings cfg = levels.settings().mobLevel;
+        if (!cfg.enabled) {
+            pendingChunk.clear();
+            return;
+        }
+        int limit = cfg.chunkLoadBatch;
+        for (int i = 0; i < limit; i++) {
+            LivingEntity entity = pendingChunk.poll();
+            if (entity == null) {
+                return;
+            }
+            if (!entity.isValid() || hasLevel(entity)) {
+                continue;
+            }
+            if (!eligible(entity, CreatureSpawnEvent.SpawnReason.CUSTOM, cfg)) {
+                continue;
+            }
+            apply(entity, cfg.rollLevel(world.level()), cfg,
+                    CreatureSpawnEvent.SpawnReason.CUSTOM, false);
+        }
+    }
+
+    // ---------------- 入口三：被攻击 ----------------
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        MobLevelSettings cfg = levels.settings().mobLevel;
+        if (!cfg.enabled || !cfg.levelOnDamage) {
+            return;
+        }
+        if (!(event.getEntity() instanceof LivingEntity victim)) {
+            return;
+        }
+        // 这一下已经把它打死了，别再给尸体加等级和血量
+        if (victim.isDead() || !victim.isValid()) {
+            return;
+        }
+        if (hasLevel(victim) || !eligible(victim, CreatureSpawnEvent.SpawnReason.CUSTOM, cfg)) {
+            return;
+        }
+        apply(victim, cfg.rollLevel(world.level()), cfg,
+                CreatureSpawnEvent.SpawnReason.CUSTOM, false);
+    }
+
+    // ---------------- 判定与写入 ----------------
+
+    private boolean hasLevel(Entity entity) {
+        return entity.getPersistentDataContainer().has(keyLevel, PersistentDataType.INTEGER);
     }
 
     /**
@@ -115,28 +221,39 @@ public final class MobLeveler implements Listener {
             debug(cfg, "skip " + entity.getType() + "：spawnReason=" + reason + " 在跳过表里");
             return false;
         }
-        // 已有自定义名的通常是 MythicMobs / CraftEngine / 副本 Boss / 血条插件，
-        // 它们的名字与属性由各自系统管理，核心不去覆盖
+        // 已有自定义名的通常是 MythicMobs / CraftEngine / 副本 Boss / 血条插件。
+        // 默认不跳过，否则一旦有插件给每只怪设名字，整套功能就等于关闭；
+        // 装了自带属性体系的插件时再把它打开。
         if (cfg.skipCustomNamed && entity.customName() != null) {
-            debug(cfg, "skip " + entity.getType() + "：已有自定义名 \"" + PLAIN.serialize(entity.customName()) + "\"");
+            debug(cfg, "skip " + entity.getType() + "：已有自定义名 \""
+                    + PLAIN.serialize(entity.customName()) + "\"");
             return false;
         }
         return true;
     }
 
+    /**
+     * @param heal true 表示把当前血量补满（新生成的怪），
+     *             false 表示只抬高上限、保留当前血量（区块补定级与被攻击兜底）。
+     *             后者很重要：把打了一半的怪瞬间补满，玩家会以为遇到回血挂。
+     */
     private void apply(LivingEntity entity, int level, MobLevelSettings cfg,
-                       CreatureSpawnEvent.SpawnReason reason) {
+                       CreatureSpawnEvent.SpawnReason reason, boolean heal) {
         entity.getPersistentDataContainer().set(keyLevel, PersistentDataType.INTEGER, level);
 
         double hp = scaleAttribute(entity, Attribute.MAX_HEALTH, level, cfg.maxHealth);
         double atk = scaleAttribute(entity, Attribute.ATTACK_DAMAGE, level, cfg.attackDamage);
         double armor = scaleAttribute(entity, Attribute.ARMOR, level, cfg.armor);
 
-        // 血量上限抬高了，当前血量也要跟上，否则新怪只有基础血量
         AttributeInstance hpInst = entity.getAttribute(Attribute.MAX_HEALTH);
         if (hpInst != null) {
+            double max = hpInst.getValue();
             try {
-                entity.setHealth(hpInst.getValue());
+                if (heal) {
+                    entity.setHealth(max);
+                } else if (entity.getHealth() > max) {
+                    entity.setHealth(max);
+                }
             } catch (IllegalArgumentException ignored) {
                 // 属性被服务端钳制时 setHealth 会拒绝，下次受伤会自愈
             }
@@ -150,7 +267,7 @@ public final class MobLeveler implements Listener {
         debug(cfg, "level " + entity.getType() + " reason=" + reason
                 + " world=" + world.level() + " -> Lv." + level
                 + " | max-health=" + fmt(hp) + " attack=" + fmt(atk) + " armor=" + fmt(armor)
-                + " | nametag=" + (cfg.nametagEnabled ? "on" : "off"));
+                + " | heal=" + heal + " | nametag=" + (cfg.nametagEnabled ? "on" : "off"));
     }
 
     /** 缩放一条属性，返回缩放后的值；没这条属性或规则关闭时返回 -1。 */
@@ -237,7 +354,8 @@ public final class MobLeveler implements Listener {
         return "type=" + entity.getType()
                 + " level=" + (stored == null ? "未定级" : stored)
                 + " max-health=" + health
-                + " nametag=" + (name == null ? "无" : "\"" + PLAIN.serialize(name) + "\"");
+                + " nametag=" + (name == null ? "无" : "\"" + PLAIN.serialize(name) + "\"")
+                + " pending=" + pendingChunk.size();
     }
 
     private void debug(MobLevelSettings cfg, String message) {
