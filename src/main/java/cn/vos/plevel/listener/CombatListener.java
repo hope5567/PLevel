@@ -57,14 +57,35 @@ public final class CombatListener implements Listener {
             return;
         }
 
-        long xp = resolver.resolve(victim);
-        if (xp <= 0) {
-            return;
+        String basis = settings.killXpBasis;
+        int mobLevel = leveler.levelOf(victim);
+        long xp;
+
+        if ("mob-level-table".equalsIgnoreCase(basis)) {
+            // 按怪物等级查表。没定过级的怪（村民、被跳过的自定义怪）不给经验，
+            // 否则会出现「打村民也升级」。表里已经含了等级差异，不再乘等级倍率。
+            if (mobLevel <= 0) {
+                return;
+            }
+            var entry = settings.killXpMobTable.floorEntry(mobLevel);
+            xp = entry == null ? 0L : entry.getValue();
+        } else if ("curve".equalsIgnoreCase(basis)) {
+            // 基准取「玩家本级升下一级所需」的固定比例，保证每级升级节奏一致
+            int playerLevel = levels.levelOf(killer);
+            long need = settings.curve.xpToNext(playerLevel, settings.maxLevel);
+            xp = Math.round(need * settings.killXpPercent);
+            if (xp > 0 && mobLevel > 0) {
+                xp = Math.max(1L, Math.round(xp * settings.mobLevel.xpMultiplier(mobLevel)));
+            }
+        } else {
+            xp = resolver.resolve(victim);
+            if (xp > 0 && mobLevel > 0) {
+                xp = Math.max(1L, Math.round(xp * settings.mobLevel.xpMultiplier(mobLevel)));
+            }
         }
 
-        int mobLevel = leveler.levelOf(victim);
-        if (mobLevel > 0) {
-            xp = Math.max(1L, Math.round(xp * settings.mobLevel.xpMultiplier(mobLevel)));
+        if (xp <= 0) {
+            return;
         }
 
         long granted = levels.addXp(killer, xp, "kill:" + victim.getType().name());

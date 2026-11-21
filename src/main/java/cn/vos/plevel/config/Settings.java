@@ -14,7 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Logger;
 
 /**
@@ -43,6 +45,15 @@ public final class Settings {
 
     // 击杀经验
     public final boolean killXpEnabled;
+    /**
+     * 经验基准：mob-level-table = 按怪物等级查表；curve = 按玩家本级需求乘比例；
+     * flat = 用 mobs 表里的固定值。
+     */
+    public final String killXpBasis;
+    /** basis=curve 时，每只普通怪给「本级升级需求」的比例。 */
+    public final double killXpPercent;
+    /** basis=mob-level-table 时用的表：区间起点等级 → 普通敌人经验。 */
+    public final NavigableMap<Integer, Long> killXpMobTable;
     public final long defaultKillXp;
     public final Map<EntityType, Long> mobXp;
     public final Map<String, Long> customXp;
@@ -110,6 +121,9 @@ public final class Settings {
         this.clampHp = b.clampHp;
         this.clampAtk = b.clampAtk;
         this.killXpEnabled = b.killXpEnabled;
+        this.killXpBasis = b.killXpBasis;
+        this.killXpPercent = b.killXpPercent;
+        this.killXpMobTable = Collections.unmodifiableNavigableMap(new TreeMap<>(b.killXpMobTable));
         this.defaultKillXp = b.defaultKillXp;
         this.mobXp = Collections.unmodifiableMap(b.mobXp);
         this.customXp = Collections.unmodifiableMap(b.customXp);
@@ -213,6 +227,9 @@ public final class Settings {
         }
 
         b.killXpEnabled = c.getBoolean("kill-xp.enabled", true);
+        b.killXpBasis = c.getString("kill-xp.basis", "mob-level-table");
+        b.killXpPercent = Math.max(0.0, c.getDouble("kill-xp.percent", 0.01));
+        b.killXpMobTable = loadMobXpTable(c, log);
         b.defaultKillXp = Math.max(0L, c.getLong("kill-xp.default-xp", 0L));
         loadMobTable(c, log, b);
         loadCustomTable(c, log, b);
@@ -278,6 +295,32 @@ public final class Settings {
         b.mobLevel = MobLevelSettings.load(c, log);
 
         return new Settings(b);
+    }
+
+    /**
+     * 读「怪物等级 → 普通敌人经验」表。
+     *
+     * 键是区间起点（1、5、10…），查表时取「不超过怪物等级的最大档」。
+     * 表为空时给一条保底，避免整张表配错后击杀一点经验都不给。
+     */
+    private static NavigableMap<Integer, Long> loadMobXpTable(FileConfiguration c, Logger log) {
+        TreeMap<Integer, Long> table = new TreeMap<>();
+        ConfigurationSection sec = c.getConfigurationSection("kill-xp.mob-table");
+        if (sec != null) {
+            for (String key : sec.getKeys(false)) {
+                try {
+                    int from = Math.max(1, Integer.parseInt(key.trim()));
+                    table.put(from, Math.max(0L, sec.getLong(key, 10L)));
+                } catch (NumberFormatException e) {
+                    log.warning("kill-xp.mob-table 的键不是整数，已忽略: " + key);
+                }
+            }
+        }
+        if (table.isEmpty()) {
+            log.warning("kill-xp.mob-table 为空，击杀经验回退到保底值 10");
+            table.put(1, 10L);
+        }
+        return table;
     }
 
     private static XpCurve.Mode parseMode(String raw, Logger log) {
@@ -417,6 +460,9 @@ public final class Settings {
         double clampHp = 1000.0;
         double clampAtk = 2000.0;
         boolean killXpEnabled = true;
+        String killXpBasis = "mob-level-table";
+        double killXpPercent = 0.01;
+        NavigableMap<Integer, Long> killXpMobTable = new TreeMap<>(Map.of(1, 10L));
         long defaultKillXp = 0L;
         final Map<EntityType, Long> mobXp = new EnumMap<>(EntityType.class);
         final Map<String, Long> customXp = new LinkedHashMap<>();
